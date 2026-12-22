@@ -96,7 +96,7 @@ final class ToolScreen extends Screen {
         final String title; Filter(String t) { title=t; } }
     private static Filter filter=Filter.ALL;
 
-    ToolScreen() { super(Text.literal("Foundation")); }
+    ToolScreen() { super(Text.literal("Foundation Client 1.0")); }
     @Override public boolean shouldPause() { return false; }
     @Override public void removed() {
         if (shuttingAt==0) saveBeforeExit();
@@ -234,8 +234,8 @@ final class ToolScreen extends Screen {
         // Brand.
         glow(g,pad+7,y+8,30,alpha(ACCENT,70));
         icon(g,"logo",pad,y+1,14,ACCENT);
-        text(g,tr,"Foundation",STRONG,pad+20,y+4,TEXT);
-        int bx=pad+24+width(tr,"Foundation",STRONG);
+        text(g,tr,"Foundation Client",STRONG,pad+20,y+4,TEXT);
+        int bx=pad+24+width(tr,"Foundation Client",STRONG);
         panel(g,bx,y+2,26,12,6,alpha(ACCENT,0x22));
         centered(g,tr,"1.0",MONO,bx+13,y+5,ACCENT_HI);
         if (!workspace) return tools(pad,y,bx+34);

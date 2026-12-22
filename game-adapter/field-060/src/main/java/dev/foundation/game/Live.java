@@ -96,7 +96,7 @@ public final class Live {
     }
     /** Foundation's fonts and artwork, as a fixed resource pack read from its own JAR. */
     private static void pack(MinecraftClient c,Path jar) throws IllegalAccessException {
-        var info=new ResourcePackInfo("foundation_live",Text.literal("Foundation"),ResourcePackSource.BUILTIN,Optional.empty());
+        var info=new ResourcePackInfo("foundation_live",Text.literal("Foundation Client 1.0"),ResourcePackSource.BUILTIN,Optional.empty());
         var about=new ResourcePackProfile.Metadata(Text.literal("Foundation fonts and artwork"),ResourcePackCompatibility.COMPATIBLE,FeatureSet.empty(),List.of());
         var profile=new ResourcePackProfile(info,new ZipResourcePack.ZipBackedFactory(jar),about,
             new ResourcePackPosition(true,ResourcePackProfile.InsertionPosition.BOTTOM,true));

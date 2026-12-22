@@ -74,7 +74,7 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int show) {
         return runInterface(instance, show, client, java, mods, std::filesystem::absolute(preferences));
     } catch (const std::exception& e) {
         if (probe) { std::cerr << "[foundation] " << e.what() << '\n'; OutputDebugStringA(e.what()); }
-        else MessageBoxA(nullptr, e.what(), "Injectable Client - startup error", MB_OK | MB_ICONERROR);
+        else MessageBoxA(nullptr, e.what(), "Foundation Client 1.0 - startup error", MB_OK | MB_ICONERROR);
         return 1;
     }
 }

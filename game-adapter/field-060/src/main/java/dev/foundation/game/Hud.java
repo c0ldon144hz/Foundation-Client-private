@@ -197,7 +197,7 @@ final class Hud {
         String time=two(now.getHour())+":"+two(now.getMinute());
         String name=c.getSession().getUsername();
         int h=18, pad=7;
-        int width=pad+11+5+width(tr,"Foundation",STRONG)+pad;
+        int width=pad+11+5+width(tr,"Foundation Client 1.0",STRONG)+pad;
         if (s.wmFps) width+=9+width(tr,fpsText,STRONG)+3+width(tr,"FPS",MONO);
         if (s.wmPing) width+=9+width(tr,pingText,STRONG)+3+width(tr,"MS",MONO);
         if (s.wmTime) width+=9+width(tr,time,STRONG);
@@ -206,8 +206,8 @@ final class Hud {
         if (!lite) glow(g,x+pad+5,y+9,22,alpha(accent,60));
         icon(g,"logo",x+pad,y+4,10,accent);
         int at=x+pad+16;
-        text(g,tr,"Foundation",STRONG,at,y+5,TEXT);
-        at+=width(tr,"Foundation",STRONG);
+        text(g,tr,"Foundation Client 1.0",STRONG,at,y+5,TEXT);
+        at+=width(tr,"Foundation Client 1.0",STRONG);
         float fresh=1-Motion.progress(fpsChanged,400);
         if (s.wmFps) at=part(g,tr,at,y,fpsText,"FPS",mix(TEXT,accent,.35f*fresh));
         if (s.wmPing) at=part(g,tr,at,y,pingText,"MS",ping>150 ? WARN : TEXT);

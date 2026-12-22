@@ -371,8 +371,8 @@ struct View {
     void bar(const ClientSnapshot& state) {
         float w = W();
         if (graphics->logo) list()->AddImageRounded(reinterpret_cast<ImTextureID>(graphics->logo), {S(PAD), S(13)}, {S(PAD + 20), S(33)}, {0, 0}, {1, 1}, IM_COL32_WHITE, S(5));
-        write(strongFont, S(PAD + 29), S(23) - strongFont->FontSize / 2, look.text, "Foundation");
-        float vx = S(PAD + 35) + wide(strongFont, "Foundation");
+        write(strongFont, S(PAD + 29), S(23) - strongFont->FontSize / 2, look.text, "Foundation Client");
+        float vx = S(PAD + 35) + wide(strongFont, "Foundation Client");
         list()->AddRectFilled({vx, S(15)}, {vx + S(30), S(31)}, col(look.accent, 0.16f), S(8));
         write(monoFont, vx + (S(30) - wide(monoFont, "1.0")) / 2, S(23) - monoFont->FontSize / 2, mix(look.accent, WHITE, 0.3f), "1.0");
         auto button = [&](const char* id, float right, auto draw) {
@@ -619,7 +619,7 @@ struct View {
             if (clicked) client.disconnect();
         }
         std::string version = files.version.empty() ? search.fallback.version : files.version;
-        write(monoFont, S(PAD), h - S(24), mix(look.sub, look.bg, 0.3f), version.empty() ? "FOUNDATION 1.0" : "FOUNDATION 1.0  \xC2\xB7  GAME " + version);
+        write(monoFont, S(PAD), h - S(24), mix(look.sub, look.bg, 0.3f), version.empty() ? "Foundation Client 1.0" : "Foundation Client 1.0  \xC2\xB7  GAME " + version);
         write(monoFont, w - S(PAD) - wide(monoFont, "FABRIC 1.21.11"), h - S(24), mix(look.sub, look.bg, 0.3f), "FABRIC 1.21.11");
     }
     // ------------------------------------------------------------------ settings
@@ -726,7 +726,7 @@ struct View {
     void draw() {
         auto state = client.snapshot(); follow(); style(); feedback(state);
         ImGui::SetNextWindowPos({0, 0}); ImGui::SetNextWindowSize(ImGui::GetIO().DisplaySize);
-        ImGui::Begin("Foundation", nullptr, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoScrollWithMouse | ImGuiWindowFlags_NoBringToFrontOnFocus);
+        ImGui::Begin("Foundation Client", nullptr, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoScrollWithMouse | ImGuiWindowFlags_NoBringToFrontOnFocus);
         backdrop(); bar(state); nav();
         if (page == 1) options(state);
         else home(state);
@@ -767,7 +767,7 @@ int runInterface(HINSTANCE instance, int show, ClientController& client, const s
     wc.hCursor = LoadCursor(nullptr, IDC_ARROW);
     if (!RegisterClassW(&wc)) throw std::runtime_error("Cannot register frontend window.");
     dragLimit = static_cast<float>(width) - S(PAD + 64);
-    HWND window = CreateWindowExW(WS_EX_APPWINDOW, wc.lpszClassName, L"Foundation", WS_POPUP | WS_THICKFRAME | WS_SYSMENU | WS_MINIMIZEBOX, x, y, width, height, nullptr, nullptr, instance, nullptr);
+    HWND window = CreateWindowExW(WS_EX_APPWINDOW, wc.lpszClassName, L"Foundation Client 1.0", WS_POPUP | WS_THICKFRAME | WS_SYSMENU | WS_MINIMIZEBOX, x, y, width, height, nullptr, nullptr, instance, nullptr);
     if (!window) throw std::runtime_error("Cannot create frontend window.");
     constexpr DWORD cornerPreference = 33; const DWORD rounded = 2; // Windows 11 only. Older versions ignore it.
     DwmSetWindowAttribute(window, cornerPreference, &rounded, sizeof(rounded));
