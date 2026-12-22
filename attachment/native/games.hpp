@@ -22,7 +22,7 @@ struct Game {
     std::optional<Target> target;
 };
 enum class Phase { Unsupported, Starting, Ready };
-/** The theme picked in the in-game menu (Foundation 2.9 and later), written 0xAARRGGBB, so the app can match it. */
+/** The theme picked in the in-game menu (Foundation Client 1.0), written 0xAARRGGBB, so the app can match it. */
 struct GamePalette {
     bool set = false;
     std::uint32_t accent = 0xffa78bfa, accent2 = 0xff7c5cfc, background = 0xff0c0c10, panel = 0xff131318, elevated = 0xff1a1a22,

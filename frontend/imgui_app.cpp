@@ -21,7 +21,7 @@
 extern IMGUI_IMPL_API LRESULT ImGui_ImplWin32_WndProcHandler(HWND, UINT, WPARAM, LPARAM);
 namespace foundation {
 namespace {
-// Foundation 2.9 design language, shared with the in-game menu (Theme.java). Colors are written 0xAARRGGBB.
+// Foundation Client 1.0 design language, shared with the in-game menu (Theme.java). Colors are written 0xAARRGGBB.
 struct Look { ImU32 accent, accent2, bg, panel, elevated, enabled, text, sub, border, error; float radius; };
 constexpr Look MIDNIGHT{0xffa78bfa, 0xff7c5cfc, 0xff0c0c10, 0xff131318, 0xff1a1a22, 0xff8b5cf6, 0xfff5f5f7, 0xff93939f, 0x14ffffff, 0xffff607d, 9};
 /** Accents of games still on a Foundation from before themes: Violet, Pink, Blue, Mint, Amber, Rose. */
@@ -374,7 +374,7 @@ struct View {
         write(strongFont, S(PAD + 29), S(23) - strongFont->FontSize / 2, look.text, "Foundation");
         float vx = S(PAD + 35) + wide(strongFont, "Foundation");
         list()->AddRectFilled({vx, S(15)}, {vx + S(30), S(31)}, col(look.accent, 0.16f), S(8));
-        write(monoFont, vx + (S(30) - wide(monoFont, "2.9")) / 2, S(23) - monoFont->FontSize / 2, mix(look.accent, WHITE, 0.3f), "2.9");
+        write(monoFont, vx + (S(30) - wide(monoFont, "1.0")) / 2, S(23) - monoFont->FontSize / 2, mix(look.accent, WHITE, 0.3f), "1.0");
         auto button = [&](const char* id, float right, auto draw) {
             ImGui::SetCursorScreenPos({w - S(right), S(9)}); auto at = ImGui::GetCursorScreenPos(); float hover = 0;
             bool clicked = press(id, {S(30), S(28)}, hover);
@@ -619,7 +619,7 @@ struct View {
             if (clicked) client.disconnect();
         }
         std::string version = files.version.empty() ? search.fallback.version : files.version;
-        write(monoFont, S(PAD), h - S(24), mix(look.sub, look.bg, 0.3f), version.empty() ? "FOUNDATION 2.9" : "FOUNDATION 2.9  \xC2\xB7  GAME " + version);
+        write(monoFont, S(PAD), h - S(24), mix(look.sub, look.bg, 0.3f), version.empty() ? "FOUNDATION 1.0" : "FOUNDATION 1.0  \xC2\xB7  GAME " + version);
         write(monoFont, w - S(PAD) - wide(monoFont, "FABRIC 1.21.11"), h - S(24), mix(look.sub, look.bg, 0.3f), "FABRIC 1.21.11");
     }
     // ------------------------------------------------------------------ settings

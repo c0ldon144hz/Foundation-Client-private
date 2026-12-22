@@ -1,4 +1,4 @@
-# Foundation 0.18.1 (Foundation 2.9.1)
+# Foundation Client 1.0 (game mod 0.18.1)
 
 Replace the previous Foundation **game** JAR with `foundation-game-0.18.1.jar` in a Fabric 1.21.11 profile with Java 21 and Fabric API. Keep only one copy of the game mod. The desktop diagnostic agent is independent. Press **Right Shift** in a world. Click a panel header to collapse it, drag it to move it.
 
@@ -17,7 +17,7 @@ Trips of at least **Fly from** blocks (300 by default) are flown when you wear a
 
 ## Interface 0.18.0
 
-The whole interface was redrawn for Foundation 2.9. See [CHANGELOG.md](../../CHANGELOG.md) for the full list.
+The whole interface was redrawn for Foundation Client 1.0. See [CHANGELOG.md](../../CHANGELOG.md) for the full list.
 
 - **Modules:** left-click turns a module on or off (modules without a switch open instead). Right-click, or the chevron on the left, opens its settings. The star marks a favorite, and a module's keybind shows beside it when *Keybind labels* is on.
 - **Settings:** sliders take a click on their value to type a number, colors open a picker (saturation/value square, hue, alpha, hex), dropdowns open a list, and the small reset icon puts one setting back to its default. Each switchable module has a **Keybind** row: click it, press a key (Escape cancels, Backspace clears).

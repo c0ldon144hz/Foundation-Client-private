@@ -1,6 +1,6 @@
 # Changelog
 
-## Foundation 2.9.1 — Path Finder flies (game mod 0.18.1)
+## Foundation Client 1.0 — Path Finder flies (game mod 0.18.1)
 
 - **Path Finder by elytra.** Trips of 300 blocks or more (setting *Fly from*) are flown when an elytra is worn or
   carried and plain firework rockets are in the inventory or off hand. It puts a carried elytra on, takes off with a

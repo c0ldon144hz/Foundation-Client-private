@@ -289,7 +289,7 @@ public final class TourCheck implements ClientModInitializer {
             for (var r:(List<?>)read(cat,"rows")) if (read(r,"name").equals(name)) return r;
         throw new AssertionError("no row "+category+" / "+name);
     }
-    /** The 2.9 interface in its states, saved as screenshots, with checks on what is persistent. */
+    /** The 1.0 interface in its states, saved as screenshots, with checks on what is persistent. */
     private void gallery() {
         step("gallery setup",30,()->{
             settings.allOff();

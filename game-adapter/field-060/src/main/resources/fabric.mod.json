@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1, "id": "foundation_game", "version": "0.18.1",
   "name": "Foundation • Field tools",
-  "description": "Foundation 2.9 frosted-glass ClickGUI, HUD editor, themes and notifications, with Base Finder, Structures, Amethyst, AutoBuild, FreeCam, Auto Crystal, Anchor Macro, Fast EXP, Auto Totem, Shield Breaker, Hit Select, Target HUD and Auto Refill. Use only where you have permission.",
+  "description": "Foundation Client 1.0 frosted-glass ClickGUI, HUD editor, themes and notifications, with Base Finder, Structures, Amethyst, AutoBuild, FreeCam, Auto Crystal, Anchor Macro, Fast EXP, Auto Totem, Shield Breaker, Hit Select, Target HUD and Auto Refill. Use only where you have permission.",
   "authors": ["Foundation"],
   "license": "MIT",
   "environment": "client",

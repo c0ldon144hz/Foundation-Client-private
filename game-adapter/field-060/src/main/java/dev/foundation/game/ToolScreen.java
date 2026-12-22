@@ -237,7 +237,7 @@ final class ToolScreen extends Screen {
         text(g,tr,"Foundation",STRONG,pad+20,y+4,TEXT);
         int bx=pad+24+width(tr,"Foundation",STRONG);
         panel(g,bx,y+2,26,12,6,alpha(ACCENT,0x22));
-        centered(g,tr,"2.9",MONO,bx+13,y+5,ACCENT_HI);
+        centered(g,tr,"1.0",MONO,bx+13,y+5,ACCENT_HI);
         if (!workspace) return tools(pad,y,bx+34);
         boolean compact=vh<330;
         y+=compact ? 24 : 30;

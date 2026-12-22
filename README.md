@@ -1,6 +1,6 @@
 # Foundation Client
 
-Foundation 2.9.1 for Minecraft 1.21.11 includes the Fabric client, a separate Windows diagnostic app and the local Java agent. Use gameplay features only in worlds and on servers where you have permission.
+Foundation Client 1.0 for Minecraft 1.21.11 includes the Fabric client, a separate Windows diagnostic app and the local Java agent. Use gameplay features only in worlds and on servers where you have permission.
 
 ## Build the current Fabric client
 
@@ -122,7 +122,7 @@ two JARs. The full test script expects the artifacts produced by `build.ps1`.
 
 ## The app
 
-A small vertical window in the style of the in-game menu (Foundation 2.9, see [CHANGELOG.md](CHANGELOG.md)).
+A small vertical window in the style of the in-game menu (Foundation Client 1.0, see [CHANGELOG.md](CHANGELOG.md)).
 Its fonts and artwork come from the game mod: `scripts/embed-assets.ps1` writes them to
 `frontend/foundation_assets.hpp`; run it again if they change. Its colors follow the theme picked in that game's
 menu (Appearance → Theme) and fade over when it changes. The window has its own title bar with a live connection
