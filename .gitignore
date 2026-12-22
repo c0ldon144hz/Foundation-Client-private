@@ -1,0 +1,14 @@
+.tools/
+build/
+dist/
+*.log
+client.properties
+
+*.zip
+.env
+.env.*
+*.pem
+*.key
+*.pfx
+.idea/
+.vscode/

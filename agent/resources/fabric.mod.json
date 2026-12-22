@@ -1,0 +1,10 @@
+{
+  "schemaVersion": 1,
+  "id": "injectable_foundation",
+  "version": "0.1.0",
+  "name": "Injectable Client Foundation",
+  "description": "Authenticated localhost connection foundation for a Windows frontend.",
+  "environment": "client",
+  "entrypoints": { "client": ["dev.foundation.agent.FoundationClient"] },
+  "depends": { "fabricloader": ">=0.18.4", "minecraft": "1.21.11", "java": ">=21" }
+}

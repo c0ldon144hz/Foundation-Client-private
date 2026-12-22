@@ -1,0 +1,6 @@
+{
+  "providers": [
+    { "type": "ttf", "file": "foundation_game:inter-semibold.ttf", "size": 27, "oversample": 2, "shift": [0.0, 0.0], "skip": "" },
+    { "type": "reference", "id": "minecraft:default" }
+  ]
+}

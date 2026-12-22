@@ -1,0 +1,12 @@
+{
+  "key.category.foundation_game.tools": "Foundation",
+  "key.foundation_game.trigger": "Hold TriggerBot (unbound = automatic)",
+  "key.foundation_game.panel": "Open field tools",
+  "key.foundation_game.camera": "Toggle free camera",
+  "key.foundation_game.pause": "Pause AutoBuild",
+  "key.foundation_game.path": "Start or stop the Path Finder",
+  "key.foundation_game.dig": "Start or pause Auto Dig",
+  "key.foundation_game.dig_corner": "Set the next Auto Dig corner",
+  "key.foundation_game.waypoint": "Save a waypoint here",
+  "key.foundation_game.queue": "Start or pause the Task Queue"
+}

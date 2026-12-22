@@ -1,0 +1,4 @@
+Manifest-Version: 1.0
+Main-Class: dev.foundation.attachment.AttachHelper
+Class-Path: foundation-agent.jar
+

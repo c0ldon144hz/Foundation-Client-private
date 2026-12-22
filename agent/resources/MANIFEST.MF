@@ -1,0 +1,7 @@
+Manifest-Version: 1.0
+Main-Class: dev.foundation.agent.StandaloneMain
+Premain-Class: dev.foundation.agent.StartupAgent
+Agent-Class: dev.foundation.agent.AttachAgent
+Can-Redefine-Classes: false
+Can-Retransform-Classes: true
+

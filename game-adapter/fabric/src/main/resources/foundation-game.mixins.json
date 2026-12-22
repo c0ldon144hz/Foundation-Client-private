@@ -1,0 +1,5 @@
+{
+  "required": true, "package": "dev.foundation.game.mixin", "compatibilityLevel": "JAVA_21",
+  "client": ["CameraHook", "MouseHook", "InteractionHook", "HandHook", "WorldUpdateHook"],
+  "injectors": { "defaultRequire": 1 }
+}
