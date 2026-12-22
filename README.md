@@ -267,3 +267,7 @@ Version references: [JDK Attach API](https://docs.oracle.com/en/java/javase/21/d
 [Java agent lifecycle](https://docs.oracle.com/en/java/javase/21/docs/api/java.instrument/java/lang/instrument/package-summary.html),
 [Fabric's 1.21.11 Java requirement](https://github.com/FabricMC/fabric-docs/blob/main/versions/1.21.11/develop/getting-started/setting-up.md),
 [Fabric Loader API](https://maven.fabricmc.net/docs/fabric-loader-0.18.4/net/fabricmc/loader/api/FabricLoader.html).
+
+## License
+
+Foundation is available under the [MIT License](LICENSE). Dear ImGui and the bundled fonts retain their original licenses, including when embedded in the desktop app.
