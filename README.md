@@ -1,4 +1,12 @@
-# Injectable Client Foundation
+# Foundation Client
+
+This repository contains Foundation Client 1.0 for Minecraft 1.21.11. The current Fabric game component is **0.19.0**.
+
+- [Team workflow and build instructions](CONTRIBUTING.md)
+- [Game component guide](game-adapter/field-060/README.md)
+- [Release history](CHANGELOG.md)
+
+## Desktop diagnostics
 
 Milestones 1–3 for **Minecraft 1.21.11 / Fabric**, with a **C++17 Windows x64
 frontend** and a **Java 21 agent**. The frontend authenticates a local agent,
