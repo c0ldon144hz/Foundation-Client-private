@@ -3,7 +3,7 @@
   "name": "Foundation • Field tools",
   "description": "Client-side field tools: Base Finder, Amethyst finder, AutoBuild schematic builder, FreeCam and an on-screen toolkit. Use only where you have permission.",
   "authors": ["Foundation"],
-  "license": "MIT",
+  "license": "All-Rights-Reserved",
   "environment": "client",
   "entrypoints": { "client": ["dev.foundation.game.FieldTools"] },
   "mixins": ["foundation-game.mixins.json"],

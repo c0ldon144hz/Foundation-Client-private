@@ -7,8 +7,7 @@ import java.util.*;
 
 /**
  * Named snapshots of which modules are on and how they are set up, one file each in {@code presets}. Menu layout, the
- * world seed and the schematic folder are not part of a preset. PvP tuning is, but loading never switches a PvP module
- * on: like at launch, those only start from their own switch.
+ * world seed and the schematic folder are not part of a preset. Loading restores every switch, PvP modules included.
  */
 final class Presets {
     static final int MAX_NAME=24, MAX_COUNT=50;
@@ -42,16 +41,22 @@ final class Presets {
         copy.navSet=copy.digASet=copy.digBSet=false;
         copy.digAX=copy.digAY=copy.digAZ=copy.digBX=copy.digBY=copy.digBZ=0;
         copy.navX=copy.navY=copy.navZ=0;
-        copy.save(file(folder,name));
+        copy.save(file(folder,name),true);
     }
     /** Read a preset, refusing a missing or damaged file rather than quietly loading defaults. */
     static Settings read(Path folder,String name) throws IOException {
         var f=file(folder,name);
+        com.google.gson.JsonElement root;
         try {
-            if (!JsonParser.parseString(Files.readString(f)).isJsonObject()) throw new IOException("Preset file is damaged");
+            root=JsonParser.parseString(Files.readString(f));
+            if (!root.isJsonObject()) throw new IOException("Preset file is damaged");
         } catch (NoSuchFileException ex) { throw new IOException("Preset file is gone"); }
         catch (RuntimeException ex) { throw new IOException("Preset file is damaged"); }
-        return Settings.read(f);
+        var settings=Settings.read(f);
+        settings.switchesFrom(root.getAsJsonObject());
+        // A config from before that carries an "off" nobody chose.
+        settings.holdDefaults();
+        return settings;
     }
     static void load(Path folder,String name,Settings into) throws IOException {
         var next=read(folder,name);

@@ -116,10 +116,40 @@ final class Settings {
     int buildSpeed=3;
     boolean blockEsp,espTracers;
     int espRange=32,espColor=0xff42e5ed;
+    /** Block ESP: every ore in its own color, and see-through sides besides the outline. */
+    boolean espOres=true, espFill=true;
+    /** Finders: say when something new turns up, and save it as a waypoint. Names over structures. */
+    boolean findAlerts=true, findSave, structureNames=true;
+    /** Result cards: nearest or strongest first, and how far above or below you. */
+    int cardSort=0;
+    boolean cardHeight=true;
+    /** AutoBuild and Auto Dig stop after a hit once health is down to this. 20 stops at any hit. */
+    int workHealth=14;
     int[] shortcuts=Shortcuts.DEFAULTS.clone();
     java.util.Set<String> espBlocks=new java.util.LinkedHashSet<>(java.util.List.of("minecraft:diamond_ore","minecraft:deepslate_diamond_ore"));
     int baseColor=0xff9d7bff, crystalColor=0xffe08cff, cardColor=0xff191329, textColor=0xffefeaff;
     boolean bases, crystals, tracers, cards=true, outlines=true, distance=true, baseTracers;
+    /** Base Finder: only show bases within this many blocks above or below you. 0 shows every height. */
+    int baseBand;
+    /** Base ESP: storage and redstone clusters under {@link #baseEspY}. Range is in chunks. */
+    boolean baseEsp, baseEspTracers=true, baseEspSkip=true, baseEspAlerts=true;
+    int baseEspRange=8, baseEspY=0, baseEspMin=6, baseEspStorage=0xffffb454, baseEspWire=0xffff4f4f;
+    /** Underground Base Hunt: depth, what to do about a fresh base, and how close to go. */
+    int huntY=-40, huntReact=0, huntStop=8;
+    boolean huntMine=true, huntSave=true, huntSafe=true, huntLeads=true;
+    /** Entity ESP: which kinds to show, and how. */
+    /** Storage ESP and Spawner ESP, ranges in chunks. {@link #storageShow} has a bit per {@link StorageEsp.Type}. */
+    boolean storageEsp, storageTracers, storageFill=true, spawnerEsp, spawnerTracers=true, spawnerTrials=true, spawnerAlerts=true;
+    int storageRange=16, storageShow=StorageEsp.ALL, spawnerRange=16, spawnerColor=0xffff4f7a;
+    /** Player Detector. {@link #detectorKeep} is how many seconds a lost player stays. */
+    boolean playerDetector, detectorBeams=true, detectorTracers=true, detectorArrows=true, detectorList=true, detectorAlerts=true;
+    int detectorKeep=60, detectorColor=0xffff2d55;
+    /** Player Detector's far signals, see {@link FarSignals}. */
+    boolean detectorThunder=true, detectorEvents=true;
+    int detectorSignalMinutes=10;
+    boolean vanishDetector, vanishBoxes=true, vanishList=true, vanishAlerts=true;
+    boolean entityEsp, entityPlayers=true, entityHostiles=true, entityCreatures=true, entityItems=true, entityOther=true, entityTracers=true, entityNames=true;
+    int entityPlayerColor=0xffff5db1, entityHostileColor=0xffff6b4a, entityCreatureColor=0xff6fdc8c, entityItemColor=0xff5ec8ff;
     /** AutoBuild: walk toward blocks out of reach, and only click faces in line of sight. */
     boolean autoWalk=true, strictAim=true;
     /** AutoBuild: under vanilla rules too, move materials from the inventory to the hotbar when they run out. */
@@ -145,6 +175,31 @@ final class Settings {
     /** Cosmetic effects around your own player, see {@link Flair}. */
     boolean trail=true, halo=true, ripples=true, fireflies=true, infoStrip=true, rainbow;
     int flairColor=0xffa57dff;
+    /** More of {@link Flair}: wings, shards circling you and glowing footprints. */
+    boolean wings, shards, footprints;
+    /** The effect packs, see {@link Fx}. Each has one switch, and parts that can be left out. */
+    boolean elytraFx, tips=true, speedLines=true, landing=true, flightHud=true;
+    boolean hitFx, sparks=true, damage=true, killFx=true, popFx=true;
+    static final String[] KILLS={"Souls","Burst","Lightning"};
+    int killStyle=0;
+    boolean crystalFx;
+    int crystalSize=100, crystalSpin=100, crystalTint=0xffc58cff;
+    boolean ambience, aurora=true, skyTint;
+    int weather=1, weatherAmount=50, skyColor=0xff7b5cff, skyStrength=35;
+    boolean blockGlide;
+    int highlightColor=0xffc6abff;
+    boolean crosshair, crossMoves=true;
+    int crossStyle=0, crossSize=4, crossGap=2, crossColor=0xffffffff;
+    boolean zoom;
+    /** Hold a key to look around without turning, see {@link FreeLook}. */
+    boolean freelook;
+    /** Set once Zoom and Freelook have been switched on for this player; after that their switches are theirs. */
+    boolean holdTools;
+    int zoomLevel=4;
+    boolean pulse;
+    int pulseAt=8;
+    /** How much is drawn (0 low, 1 medium, 2 high), and the frame rate under which effects thin out. 0 never does. */
+    int fxQuality=2, fxGuard=45;
     Mode mode=Mode.CLASSIC;
     Method method=Method.BYPASS;
     Load load=Load.BALANCED;
@@ -178,14 +233,25 @@ final class Settings {
     /** Auto Eat: from how many hunger points down, also when hurt, and whether golden apples may go. */
     boolean autoEat, eatHurt=true, eatGolden;
     int eatAt=14;
+    /** Auto Eat: a golden apple when health runs low, even with a full stomach, and a notice when food runs out. */
+    boolean eatRescue, eatWarn=true;
+    int eatRescueAt=8;
+    /** FreeCam: the wheel changes the speed, and getting hit doesn't end it. */
+    boolean camScroll=true, camStay;
     /** Auto Tool: take tools from the whole inventory, and go back to the item held before. Tool Saver: uses to spare. */
     boolean autoTool, toolBag=true, toolBack=true, toolSaver;
     int toolMin=10;
+    /** Auto Tool: which enchantment comes before speed. Tool Saver: also warn about worn armor. */
+    static final String[] PREFER={"Fastest","Smart","Silk Touch","Fortune"};
+    int toolPrefer=1;
+    boolean gearWarn=true;
     /** Task Queue: begin again after the last step. */
     boolean queueRepeat;
     /** Waypoints: saved places shown in the world. A range of 0 shows them from any distance. */
     boolean waypoints, wayBeams=true, wayNames=true;
     int wayRange=0;
+    /** Waypoints: keep the place of the last death, and show Overworld places in the Nether and the other way round. */
+    boolean wayDeath=true, wayLink;
     /** Menu accent: normal, bright and deep shade. */
     enum Accent {
         VIOLET("Violet",0xffa57dff,0xffc6abff,0xff7c4dff), PINK("Pink",0xffe08cff,0xffeebcff,0xffb84de0),
@@ -201,10 +267,10 @@ final class Settings {
     static String panelOf(String module) {
         return switch (module) {
             case "Shield Breaker","Hit Select","Target HUD","Auto Refill","TriggerBot","AimAssist","WTap","Auto Crystal", "Anchor Macro", "Auto Totem", "Fast EXP" -> "PvP";
-            case "Block ESP", "Base Finder", "Structures", "Amethyst", "Waypoints", "Scan Display" -> "Finders";
-            case "AutoBuild", "Auto Dig", "Path Finder", "Task Queue" -> "Automation";
+            case "Block ESP", "Player Detector", "Vanish Detector", "Storage ESP", "Spawner ESP", "Entity ESP", "Base ESP", "Base Finder", "Structures", "Amethyst", "Waypoints", "Scan Display" -> "Finders";
+            case "AutoBuild", "Auto Dig", "Path Finder", "Base Hunt", "Task Queue" -> "Automation";
             case "Auto Eat", "Auto Tool", "Tool Saver" -> "Upkeep";
-            case "World Effects", "Flair", "FreeCam" -> "Visuals";
+            case "World Effects", "Flair", "Elytra FX", "Hit FX", "Crystal FX", "Ambience", "Block Highlight", "Crosshair", "Zoom", "Low Health", "FreeCam", "Freelook" -> "Visuals";
             case "Config Center" -> "Configs";
             case "Theme", "Interface", "Notifications", "HUD" -> "Appearance";
             default -> "Settings";
@@ -287,19 +353,32 @@ final class Settings {
         threshold=next.threshold;
         variety=next.variety;
     }
+    /** A game Foundation was injected into has no PvP modules, so a config cannot switch them on there. */
+    void pvpOff() {
+        breaker=hitSelect=targetHud=refill=trigger=aim=tap=autoCrystal=autoTotem=anchorMacro=fastExp=false;
+    }
     /** Switch every module and on-screen effect off. Their settings stay as they are. */
     void allOff() {
         breaker=hitSelect=targetHud=refill=false;
         trigger=aim=tap=false;
         autoCrystal=autoTotem=anchorMacro=fastExp=false;
-        blockEsp=bases=crystals=structures=waypoints=false;
+        blockEsp=storageEsp=spawnerEsp=playerDetector=vanishDetector=entityEsp=bases=baseEsp=crystals=structures=waypoints=false;
         autoEat=autoTool=toolSaver=false;
         beams=sonar=buildFx=compass=false;
-        trail=halo=ripples=fireflies=infoStrip=false;
+        trail=halo=ripples=fireflies=infoStrip=wings=shards=footprints=false;
+        elytraFx=hitFx=crystalFx=ambience=blockGlide=crosshair=zoom=freelook=pulse=false;
+    }
+    /** Zoom and Freelook only act while their key is held, so they start on, once, for files that predate that. */
+    void holdDefaults() {
+        if (holdTools) return;
+        zoom=freelook=holdTools=true;
     }
     /** How the game starts: everything off, and everything in the menu closed. */
     void launch() {
+        // Zoom and Freelook do nothing until their key is held, so they stay as you left them.
+        boolean keptZoom=zoom, keptLook=freelook;
         allOff();
+        zoom=keptZoom; freelook=keptLook;
         menuOpen.clear();
     }
     /** The cards that have something switched on, for preset summaries. */
@@ -307,6 +386,12 @@ final class Settings {
         var on=new java.util.ArrayList<String>();
         if (blockEsp) on.add("Block ESP");
         if (bases) on.add("Base Finder");
+        if (baseEsp) on.add("Base ESP");
+        if (entityEsp) on.add("Entity ESP");
+        if (storageEsp) on.add("Storage ESP");
+        if (spawnerEsp) on.add("Spawner ESP");
+        if (playerDetector) on.add("Player Detector");
+        if (vanishDetector) on.add("Vanish Detector");
         if (structures) on.add("Structures");
         if (crystals) on.add("Amethyst");
         if (waypoints) on.add("Waypoints");
@@ -314,7 +399,16 @@ final class Settings {
         if (autoTool) on.add("Auto Tool");
         if (toolSaver) on.add("Tool Saver");
         if (beams || sonar || buildFx || compass) on.add("World Effects");
-        if (trail || halo || ripples || fireflies || infoStrip) on.add("Flair");
+        if (trail || halo || ripples || fireflies || infoStrip || wings || shards || footprints) on.add("Flair");
+        if (elytraFx) on.add("Elytra FX");
+        if (hitFx) on.add("Hit FX");
+        if (crystalFx) on.add("Crystal FX");
+        if (ambience) on.add("Ambience");
+        if (blockGlide) on.add("Block Highlight");
+        if (crosshair) on.add("Crosshair");
+        if (zoom) on.add("Zoom");
+        if (freelook) on.add("Freelook");
+        if (pulse) on.add("Low Health");
         return on;
     }
     /** Take over what belongs to the person rather than to a preset: menu layout, seed and schematic folder. */
@@ -399,11 +493,33 @@ final class Settings {
         blockEsp=o.blockEsp; espTracers=o.espTracers; espRange=o.espRange; espColor=o.espColor;
         espBlocks=new java.util.LinkedHashSet<>(o.espBlocks); shortcuts=o.shortcuts.clone();
         rescan=o.rescan; baseColor=o.baseColor; crystalColor=o.crystalColor; cardColor=o.cardColor;
-        textColor=o.textColor; bases=o.bases; crystals=o.crystals; tracers=o.tracers; cards=o.cards;
+        textColor=o.textColor; baseBand=o.baseBand; baseEsp=o.baseEsp; baseEspTracers=o.baseEspTracers; baseEspSkip=o.baseEspSkip; baseEspAlerts=o.baseEspAlerts;
+        baseEspRange=o.baseEspRange; baseEspY=o.baseEspY; baseEspMin=o.baseEspMin; baseEspStorage=o.baseEspStorage; baseEspWire=o.baseEspWire;
+        huntY=o.huntY; huntReact=o.huntReact; huntStop=o.huntStop; huntMine=o.huntMine; huntSave=o.huntSave; huntSafe=o.huntSafe; huntLeads=o.huntLeads;
+        storageEsp=o.storageEsp; storageTracers=o.storageTracers; storageFill=o.storageFill; spawnerEsp=o.spawnerEsp; spawnerTracers=o.spawnerTracers;
+        spawnerTrials=o.spawnerTrials; spawnerAlerts=o.spawnerAlerts; storageRange=o.storageRange; storageShow=o.storageShow; spawnerRange=o.spawnerRange;
+        spawnerColor=o.spawnerColor; playerDetector=o.playerDetector; detectorBeams=o.detectorBeams; detectorTracers=o.detectorTracers;
+        detectorArrows=o.detectorArrows; detectorList=o.detectorList; detectorAlerts=o.detectorAlerts; detectorKeep=o.detectorKeep; detectorColor=o.detectorColor;
+        detectorThunder=o.detectorThunder; detectorEvents=o.detectorEvents; detectorSignalMinutes=o.detectorSignalMinutes;
+        vanishDetector=o.vanishDetector; vanishBoxes=o.vanishBoxes; vanishList=o.vanishList; vanishAlerts=o.vanishAlerts;
+        entityEsp=o.entityEsp; entityPlayers=o.entityPlayers; entityHostiles=o.entityHostiles; entityCreatures=o.entityCreatures; entityItems=o.entityItems;
+        entityOther=o.entityOther; entityTracers=o.entityTracers; entityNames=o.entityNames; entityPlayerColor=o.entityPlayerColor;
+        entityHostileColor=o.entityHostileColor; entityCreatureColor=o.entityCreatureColor; entityItemColor=o.entityItemColor;
+        bases=o.bases; crystals=o.crystals; tracers=o.tracers; cards=o.cards;
         outlines=o.outlines; distance=o.distance; baseTracers=o.baseTracers; mode=o.mode; method=o.method;
         load=o.load; buildSpeed=o.buildSpeed; autoWalk=o.autoWalk; buildRestock=o.buildRestock; buildBoxes=o.buildBoxes; strictAim=o.strictAim; natural=o.natural;
         boxStyle=o.boxStyle; ghostOpacity=o.ghostOpacity; beams=o.beams; sonar=o.sonar; buildFx=o.buildFx; compass=o.compass;
         trail=o.trail; halo=o.halo; ripples=o.ripples; fireflies=o.fireflies; infoStrip=o.infoStrip; rainbow=o.rainbow; flairColor=o.flairColor;
+        wings=o.wings; shards=o.shards; footprints=o.footprints; elytraFx=o.elytraFx; tips=o.tips; speedLines=o.speedLines;
+        landing=o.landing; flightHud=o.flightHud; hitFx=o.hitFx; sparks=o.sparks; damage=o.damage; killFx=o.killFx;
+        popFx=o.popFx; crystalFx=o.crystalFx; ambience=o.ambience; aurora=o.aurora; skyTint=o.skyTint; blockGlide=o.blockGlide;
+        crosshair=o.crosshair; crossMoves=o.crossMoves; zoom=o.zoom; freelook=o.freelook; holdTools=o.holdTools; pulse=o.pulse; espOres=o.espOres; espFill=o.espFill;
+        findAlerts=o.findAlerts; findSave=o.findSave; structureNames=o.structureNames; cardHeight=o.cardHeight; eatRescue=o.eatRescue; eatWarn=o.eatWarn;
+        camScroll=o.camScroll; camStay=o.camStay; gearWarn=o.gearWarn; wayDeath=o.wayDeath; wayLink=o.wayLink; killStyle=o.killStyle;
+        crystalSize=o.crystalSize; crystalSpin=o.crystalSpin; weather=o.weather; weatherAmount=o.weatherAmount; skyStrength=o.skyStrength; crossStyle=o.crossStyle;
+        crossSize=o.crossSize; crossGap=o.crossGap; zoomLevel=o.zoomLevel; pulseAt=o.pulseAt; fxQuality=o.fxQuality; fxGuard=o.fxGuard;
+        cardSort=o.cardSort; workHealth=o.workHealth; eatRescueAt=o.eatRescueAt; toolPrefer=o.toolPrefer; crystalTint=o.crystalTint; skyColor=o.skyColor;
+        highlightColor=o.highlightColor; crossColor=o.crossColor;
         filters=EnumSet.noneOf(Kind.class);
         filters.addAll(o.filters);
         lastFolder=o.lastFolder;
@@ -570,6 +686,28 @@ final class Settings {
             s.outlines=bool(o,"outlines",s.outlines);
             s.distance=bool(o,"distance",s.distance);
             s.baseTracers=bool(o,"baseTracers",s.baseTracers);
+            s.baseBand=integer(o,"baseBand",s.baseBand,0,256);
+            s.storageEsp=bool(o,"storageEsp",false); s.storageTracers=bool(o,"storageTracers",false); s.storageFill=bool(o,"storageFill",true);
+            s.spawnerEsp=bool(o,"spawnerEsp",false); s.spawnerTracers=bool(o,"spawnerTracers",true); s.spawnerTrials=bool(o,"spawnerTrials",true);
+            s.spawnerAlerts=bool(o,"spawnerAlerts",true); s.storageRange=integer(o,"storageRange",16,2,32);
+            s.storageShow=integer(o,"storageShow",StorageEsp.ALL,0,StorageEsp.ALL); s.spawnerRange=integer(o,"spawnerRange",16,2,32);
+            s.spawnerColor=color(o,"spawnerColor",s.spawnerColor); s.playerDetector=bool(o,"playerDetector",false);
+            s.detectorBeams=bool(o,"detectorBeams",true); s.detectorTracers=bool(o,"detectorTracers",true); s.detectorArrows=bool(o,"detectorArrows",true);
+            s.detectorList=bool(o,"detectorList",true); s.detectorAlerts=bool(o,"detectorAlerts",true);
+            s.detectorKeep=integer(o,"detectorKeep",60,0,600); s.detectorColor=color(o,"detectorColor",s.detectorColor);
+            s.detectorThunder=bool(o,"detectorThunder",true); s.detectorEvents=bool(o,"detectorEvents",true);
+            s.detectorSignalMinutes=integer(o,"detectorSignalMinutes",10,1,60);
+            s.vanishDetector=bool(o,"vanishDetector",false); s.vanishBoxes=bool(o,"vanishBoxes",true); s.vanishList=bool(o,"vanishList",true); s.vanishAlerts=bool(o,"vanishAlerts",true);
+            s.entityEsp=bool(o,"entityEsp",false); s.entityPlayers=bool(o,"entityPlayers",true); s.entityHostiles=bool(o,"entityHostiles",true);
+            s.entityCreatures=bool(o,"entityCreatures",true); s.entityItems=bool(o,"entityItems",true); s.entityOther=bool(o,"entityOther",true);
+            s.entityTracers=bool(o,"entityTracers",true); s.entityNames=bool(o,"entityNames",true);
+            s.entityPlayerColor=color(o,"entityPlayerColor",s.entityPlayerColor); s.entityHostileColor=color(o,"entityHostileColor",s.entityHostileColor);
+            s.entityCreatureColor=color(o,"entityCreatureColor",s.entityCreatureColor); s.entityItemColor=color(o,"entityItemColor",s.entityItemColor);
+            s.baseEsp=bool(o,"baseEsp",false); s.baseEspTracers=bool(o,"baseEspTracers",true); s.baseEspSkip=bool(o,"baseEspSkip",true);
+            s.baseEspAlerts=bool(o,"baseEspAlerts",true); s.baseEspRange=integer(o,"baseEspRange",8,2,16); s.baseEspY=integer(o,"baseEspY",0,-56,320);
+            s.baseEspMin=integer(o,"baseEspMin",6,1,60); s.baseEspStorage=color(o,"baseEspStorage",s.baseEspStorage);
+            s.baseEspWire=color(o,"baseEspWire",s.baseEspWire); s.huntY=integer(o,"huntY",-40,-59,0); s.huntReact=integer(o,"huntReact",0,0,2);
+            s.huntStop=integer(o,"huntStop",8,4,32); s.huntMine=bool(o,"huntMine",true); s.huntSave=bool(o,"huntSave",true); s.huntSafe=bool(o,"huntSafe",true); s.huntLeads=bool(o,"huntLeads",true);
             s.buildSpeed=integer(o,"buildSpeed",s.buildSpeed,1,8);
             s.autoWalk=bool(o,"autoWalk",s.autoWalk);
             s.buildRestock=bool(o,"buildRestock",s.buildRestock);
@@ -589,6 +727,64 @@ final class Settings {
             s.infoStrip=bool(o,"infoStrip",s.infoStrip);
             s.rainbow=bool(o,"rainbow",s.rainbow);
             s.flairColor=color(o,"flairColor",s.flairColor);
+            s.wings=bool(o,"wings",s.wings);
+            s.shards=bool(o,"shards",s.shards);
+            s.footprints=bool(o,"footprints",s.footprints);
+            s.elytraFx=bool(o,"elytraFx",s.elytraFx);
+            s.tips=bool(o,"tips",s.tips);
+            s.speedLines=bool(o,"speedLines",s.speedLines);
+            s.landing=bool(o,"landing",s.landing);
+            s.flightHud=bool(o,"flightHud",s.flightHud);
+            s.hitFx=bool(o,"hitFx",s.hitFx);
+            s.sparks=bool(o,"sparks",s.sparks);
+            s.damage=bool(o,"damage",s.damage);
+            s.killFx=bool(o,"killFx",s.killFx);
+            s.popFx=bool(o,"popFx",s.popFx);
+            s.crystalFx=bool(o,"crystalFx",s.crystalFx);
+            s.ambience=bool(o,"ambience",s.ambience);
+            s.aurora=bool(o,"aurora",s.aurora);
+            s.skyTint=bool(o,"skyTint",s.skyTint);
+            s.blockGlide=bool(o,"blockGlide",s.blockGlide);
+            s.crosshair=bool(o,"crosshair",s.crosshair);
+            s.crossMoves=bool(o,"crossMoves",s.crossMoves);
+            s.zoom=bool(o,"zoom",s.zoom);
+            s.freelook=bool(o,"freelook",s.freelook);
+            s.holdTools=bool(o,"holdTools",false);
+            s.pulse=bool(o,"pulse",s.pulse);
+            s.espOres=bool(o,"espOres",s.espOres);
+            s.espFill=bool(o,"espFill",s.espFill);
+            s.findAlerts=bool(o,"findAlerts",s.findAlerts);
+            s.findSave=bool(o,"findSave",s.findSave);
+            s.structureNames=bool(o,"structureNames",s.structureNames);
+            s.cardHeight=bool(o,"cardHeight",s.cardHeight);
+            s.eatRescue=bool(o,"eatRescue",s.eatRescue);
+            s.eatWarn=bool(o,"eatWarn",s.eatWarn);
+            s.camScroll=bool(o,"camScroll",s.camScroll);
+            s.camStay=bool(o,"camStay",s.camStay);
+            s.gearWarn=bool(o,"gearWarn",s.gearWarn);
+            s.wayDeath=bool(o,"wayDeath",s.wayDeath);
+            s.wayLink=bool(o,"wayLink",s.wayLink);
+            s.killStyle=integer(o,"killStyle",s.killStyle,0,2);
+            s.crystalSize=integer(o,"crystalSize",s.crystalSize,50,200);
+            s.crystalSpin=integer(o,"crystalSpin",s.crystalSpin,0,300);
+            s.weather=integer(o,"weather",s.weather,0,4);
+            s.weatherAmount=integer(o,"weatherAmount",s.weatherAmount,10,100);
+            s.skyStrength=integer(o,"skyStrength",s.skyStrength,5,100);
+            s.crossStyle=integer(o,"crossStyle",s.crossStyle,0,3);
+            s.crossSize=integer(o,"crossSize",s.crossSize,1,12);
+            s.crossGap=integer(o,"crossGap",s.crossGap,0,10);
+            s.zoomLevel=integer(o,"zoomLevel",s.zoomLevel,2,10);
+            s.pulseAt=integer(o,"pulseAt",s.pulseAt,1,20);
+            s.fxQuality=integer(o,"fxQuality",s.fxQuality,0,2);
+            s.fxGuard=integer(o,"fxGuard",s.fxGuard,0,120);
+            s.cardSort=integer(o,"cardSort",s.cardSort,0,1);
+            s.workHealth=integer(o,"workHealth",s.workHealth,2,20);
+            s.eatRescueAt=integer(o,"eatRescueAt",s.eatRescueAt,2,18);
+            s.toolPrefer=integer(o,"toolPrefer",s.toolPrefer,0,3);
+            s.crystalTint=color(o,"crystalTint",s.crystalTint);
+            s.skyColor=color(o,"skyColor",s.skyColor);
+            s.highlightColor=color(o,"highlightColor",s.highlightColor);
+            s.crossColor=color(o,"crossColor",s.crossColor);
             s.mode=choice(o,"mode",Mode.class,s.mode);
             s.method=choice(o,"method",Method.class,s.method);
             s.load=choice(o,"load",Load.class,s.load);
@@ -707,12 +903,26 @@ final class Settings {
         }
         return s;
     }
-    void save(Path file) throws IOException {
+    /** The PvP switches are never kept in {@code settings.json}; only a config the user saves carries them. */
+    void switchesFrom(JsonObject o) {
+        breaker=bool(o,"breaker",false); hitSelect=bool(o,"hitSelect",false); targetHud=bool(o,"targetHud",false); refill=bool(o,"refill",false);
+        trigger=bool(o,"trigger",false); aim=bool(o,"aim",false); tap=bool(o,"tap",false);
+        autoCrystal=bool(o,"autoCrystal",false); autoTotem=bool(o,"autoTotem",false); anchorMacro=bool(o,"anchorMacro",false); fastExp=bool(o,"fastExp",false);
+    }
+    void save(Path file) throws IOException { save(file,false); }
+    void save(Path file,boolean switches) throws IOException {
         Files.createDirectories(file.getParent());
         Path tmp=Files.createTempFile(file.getParent(),"settings",".tmp");
         try {
             version=VERSION;
-            Files.writeString(tmp,new GsonBuilder().setPrettyPrinting().create().toJson(this));
+            var gson=new GsonBuilder().setPrettyPrinting().create();
+            var tree=gson.toJsonTree(this).getAsJsonObject();
+            if (switches) {
+                tree.addProperty("breaker",breaker); tree.addProperty("hitSelect",hitSelect); tree.addProperty("targetHud",targetHud); tree.addProperty("refill",refill);
+                tree.addProperty("trigger",trigger); tree.addProperty("aim",aim); tree.addProperty("tap",tap);
+                tree.addProperty("autoCrystal",autoCrystal); tree.addProperty("autoTotem",autoTotem); tree.addProperty("anchorMacro",anchorMacro); tree.addProperty("fastExp",fastExp);
+            }
+            Files.writeString(tmp,gson.toJson(tree));
             try {
                 Files.move(tmp,file,StandardCopyOption.REPLACE_EXISTING,StandardCopyOption.ATOMIC_MOVE);
             } catch (AtomicMoveNotSupportedException unsupported) {

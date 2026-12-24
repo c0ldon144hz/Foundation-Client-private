@@ -152,15 +152,26 @@ public final class Live {
     // Both pairs below run on the render thread, one after the other.
     private static Camera viewed;
     private static float viewDelta;
+    private static Entity viewedEntity;
+    private static World viewedWorld;
     private static PlaySoundS2CPacket heard;
     public static void viewing(Camera self,World world,Entity entity,boolean external,boolean inverse,float delta) {
-        viewed=ready && FieldTools.camera.controls(entity) ? self : null;
+        viewed=ready && (FieldTools.camera.controls(entity) || FieldTools.freeLook.controls(entity)) ? self : null;
+        viewedEntity=entity;
+        viewedWorld=world;
         viewDelta=delta;
     }
     public static void view() {
         var self=viewed;
         viewed=null;
         if (self==null) return;
+        var look=FieldTools.freeLook;
+        if (look.controls(viewedEntity)) {
+            var from=look.position(viewedWorld,viewDelta);
+            call(Camera.class,"method_19325",new Class<?>[]{float.class,float.class},self,look.yaw(),look.pitch());
+            call(Camera.class,"method_19327",new Class<?>[]{double.class,double.class,double.class},self,from.x,from.y,from.z);
+            return;
+        }
         var camera=FieldTools.camera;
         var point=camera.position(viewDelta);
         try {
@@ -176,13 +187,15 @@ public final class Live {
     }
     private static java.lang.reflect.Field thirdPerson;
     public static boolean look(Entity self,double dx,double dy) {
-        if (!ready || !FieldTools.camera.controls(self)) return false;
-        FieldTools.camera.rotate(dx,dy);
+        if (!ready) return false;
+        if (FieldTools.camera.controls(self)) FieldTools.camera.rotate(dx,dy);
+        else if (FieldTools.freeLook.controls(self)) FieldTools.freeLook.rotate(dx,dy);
+        else return false;
         return true;
     }
-    /** FreeCam is flying: your own hands stay still. */
+    /** FreeCam is flying: the hand is not drawn over the far view. */
     public static boolean flying() { return ready && FieldTools.camera.active(); }
-    public static boolean mining() { return ready && (FieldTools.builderMining() || FieldTools.camera.active()); }
+    public static boolean mining() { return ready && FieldTools.builderMining(); }
     public static void received(ClientWorld world,BlockPos pos,BlockState state,int flags) {
         if (ready) FieldTools.update(world,pos,state);
     }
@@ -196,7 +209,52 @@ public final class Live {
         if (packet!=null) FieldTools.sound(packet.getSound().value().id(),packet.getX(),packet.getY(),packet.getZ());
     }
 
-    private enum At { HEAD, TAIL, RETURN }
+    private static net.minecraft.network.packet.s2c.play.EntitySpawnS2CPacket appeared;
+    private static net.minecraft.network.packet.s2c.play.WorldEventS2CPacket happened;
+    public static void spawning(ClientPlayNetworkHandler self,net.minecraft.network.packet.s2c.play.EntitySpawnS2CPacket packet) {
+        if (ready && MinecraftClient.getInstance().isOnThread()) appeared=packet;
+    }
+    public static void spawned() {
+        var packet=appeared;
+        appeared=null;
+        if (packet!=null) FieldTools.spawned(packet);
+    }
+    public static void happening(ClientPlayNetworkHandler self,net.minecraft.network.packet.s2c.play.WorldEventS2CPacket packet) {
+        if (ready && MinecraftClient.getInstance().isOnThread()) happened=packet;
+    }
+    public static void happened() {
+        var packet=happened;
+        happened=null;
+        if (packet!=null) FieldTools.worldEvent(packet);
+    }
+
+    /** A totem saved someone. The first call comes from the network thread and only hands the packet over. */
+    public static void status(ClientPlayNetworkHandler self,net.minecraft.network.packet.s2c.play.EntityStatusS2CPacket packet) {
+        var c=MinecraftClient.getInstance();
+        if (!ready || !c.isOnThread() || c.world==null || packet.getStatus()!=net.minecraft.entity.EntityStatuses.USE_TOTEM_OF_UNDYING) return;
+        var e=packet.getEntity(c.world);
+        if (e!=null) FieldTools.totemSeen(e);
+    }
+    private static boolean wide;
+    public static void measuring(GameRenderer self,Camera camera,float delta,boolean world) { wide=world; }
+    public static float fov(float normal) { return ready && wide ? FieldTools.zoom(normal) : normal; }
+    public static boolean wheel(net.minecraft.client.Mouse self,long window,double sideways,double amount) { return ready && FieldTools.scrolled(window,amount); }
+    private static java.lang.reflect.Field[] moved;
+    public static void steady(net.minecraft.client.Mouse self,double time) {
+        double k=ready ? FieldTools.steady() : 1;
+        if (k==1) return;
+        try {
+            if (moved==null) {
+                var fields=new java.lang.reflect.Field[]{net.minecraft.client.Mouse.class.getDeclaredField("field_1789"),net.minecraft.client.Mouse.class.getDeclaredField("field_1787")};
+                for (var field:fields) field.setAccessible(true);
+                moved=fields;
+            }
+            for (var field:moved) field.setDouble(self,field.getDouble(self)*k);
+        } catch (ReflectiveOperationException ex) { throw new IllegalStateException(ex); }
+    }
+
+    /** VALUE passes a float the method is about to return through the call. */
+    private enum At { HEAD, TAIL, RETURN, VALUE }
     /** One call to one of the methods above. {@code whole} passes the game method's own object and arguments along. */
     private record Hook(Class<?> owner,String method,At at,String call,boolean cancels,boolean whole) {}
     private static final class Hooks implements ClassFileTransformer {
@@ -205,13 +263,19 @@ public final class Live {
             new Hook(Camera.class,"method_19321",At.RETURN,"view",false,false),
             new Hook(Entity.class,"method_5872",At.HEAD,"look",true,true),
             new Hook(MinecraftClient.class,"method_1590",At.HEAD,"mining",true,false),
-            new Hook(MinecraftClient.class,"method_1583",At.HEAD,"flying",true,false),
-            new Hook(MinecraftClient.class,"method_1511",At.HEAD,"flying",true,false),
-            new Hook(MinecraftClient.class,"method_1536",At.HEAD,"flying",true,false),
             new Hook(GameRenderer.class,"method_3172",At.HEAD,"flying",true,false),
+            new Hook(GameRenderer.class,"method_3196",At.HEAD,"measuring",false,true),
+            new Hook(GameRenderer.class,"method_3196",At.VALUE,"fov",false,false),
+            new Hook(net.minecraft.client.Mouse.class,"method_1598",At.HEAD,"wheel",true,true),
+            new Hook(net.minecraft.client.Mouse.class,"method_1606",At.HEAD,"steady",false,true),
+            new Hook(ClientPlayNetworkHandler.class,"method_11148",At.HEAD,"status",false,true),
             new Hook(ClientWorld.class,"method_41928",At.HEAD,"received",false,true),
             new Hook(ClientPlayNetworkHandler.class,"method_11146",At.HEAD,"hearing",false,true),
-            new Hook(ClientPlayNetworkHandler.class,"method_11146",At.TAIL,"sound",false,false));
+            new Hook(ClientPlayNetworkHandler.class,"method_11146",At.TAIL,"sound",false,false),
+            new Hook(ClientPlayNetworkHandler.class,"method_11112",At.HEAD,"spawning",false,true),
+            new Hook(ClientPlayNetworkHandler.class,"method_11112",At.TAIL,"spawned",false,false),
+            new Hook(ClientPlayNetworkHandler.class,"method_11098",At.HEAD,"happening",false,true),
+            new Hook(ClientPlayNetworkHandler.class,"method_11098",At.TAIL,"happened",false,false));
         private final Set<Hook> placed=Collections.synchronizedSet(new HashSet<>());
         private volatile Throwable problem;
 
@@ -241,6 +305,11 @@ public final class Live {
         }
         private static void place(ClassNode owner,MethodNode method,Hook hook) {
             if (hook.at()==At.HEAD) { method.instructions.insert(code(owner,method,hook)); return; }
+            if (hook.at()==At.VALUE) {
+                for (var step:method.instructions.toArray()) if (step.getOpcode()==Opcodes.FRETURN)
+                    method.instructions.insertBefore(step,new MethodInsnNode(Opcodes.INVOKESTATIC,Type.getInternalName(Live.class),hook.call(),"(F)F",false));
+                return;
+            }
             var ends=new ArrayList<AbstractInsnNode>();
             for (var step:method.instructions) if (step.getOpcode()==Opcodes.RETURN) ends.add(step);
             for (var end:hook.at()==At.TAIL ? ends.subList(ends.size()-1,ends.size()) : ends)

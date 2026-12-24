@@ -1,5 +1,8 @@
 package dev.foundation.game;
 
+import com.google.gson.*;
+import java.io.IOException;
+import java.nio.file.*;
 import java.util.*;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.util.math.BlockPos;
@@ -47,6 +50,7 @@ final class TaskQueue {
     String add(Step s) {
         if (steps.size()>=MAX) return "The queue is full · "+MAX+" steps at most";
         steps.add(s);
+        save();
         return "Added "+s.label();
     }
     /** The step being worked on can't be taken out or moved. */
@@ -55,17 +59,63 @@ final class TaskQueue {
         if (i<0 || i>=steps.size() || fixed(i)) return;
         steps.remove(i);
         if (i<at) at--;
+        save();
     }
     void up(int i) {
         if (i<1 || i>=steps.size() || fixed(i) || fixed(i-1)) return;
         Collections.swap(steps,i,i-1);
+        save();
     }
-    void clear() { stop("Add steps, then press Start"); steps.clear(); }
-    /** Steps belong to one world. In another one they would lead anywhere. */
+    void clear() { empty(); save(); }
+    private void empty() { stop("Add steps, then press Start"); steps.clear(); }
+    /** Steps belong to one world. In another one they would lead anywhere, so each world gets its own back. */
     void world(String key) {
         if (key==null || key.equals(world)) return;
-        if (world!=null) clear();
+        if (world!=null) empty();
         world=key;
+        if (folder==null || !steps.isEmpty()) return;
+        try {
+            var file=folder.resolve(Waypoints.fileName(key));
+            if (Files.exists(file)) steps.addAll(parse(Files.readString(file)));
+        } catch (IOException | RuntimeException ex) { System.err.println("[Foundation] Could not read the task queue: "+ex.getMessage()); }
+        if (!steps.isEmpty()) status=steps.size()+(steps.size()==1 ? " step" : " steps")+" from last time";
+    }
+    /** Where queues are kept, one file per world. Null keeps them in memory only. */
+    Path folder;
+    private void save() {
+        if (folder==null || world==null) return;
+        try {
+            var file=folder.resolve(Waypoints.fileName(world));
+            if (steps.isEmpty()) { Files.deleteIfExists(file); return; }
+            Files.createDirectories(folder);
+            Files.writeString(file,write(steps));
+        } catch (IOException ex) { System.err.println("[Foundation] Could not save the task queue: "+ex.getMessage()); }
+    }
+    static String write(List<Step> steps) {
+        var list=new JsonArray();
+        for (var s:steps) {
+            var o=new JsonObject();
+            o.addProperty("kind",s.kind().name()); o.addProperty("label",s.label()); o.addProperty("dim",s.dim()); o.addProperty("seconds",s.seconds());
+            if (s.a()!=null) o.addProperty("a",s.a().asLong());
+            if (s.b()!=null) o.addProperty("b",s.b().asLong());
+            list.add(o);
+        }
+        return list.toString();
+    }
+    /** One bad step doesn't cost the others. */
+    static List<Step> parse(String json) {
+        var out=new ArrayList<Step>();
+        for (var e:JsonParser.parseString(json).getAsJsonArray()) try {
+            if (out.size()>=MAX) break;
+            var o=e.getAsJsonObject();
+            var kind=Kind.valueOf(o.get("kind").getAsString());
+            var a=o.has("a") ? BlockPos.fromLong(o.get("a").getAsLong()) : null;
+            var b=o.has("b") ? BlockPos.fromLong(o.get("b").getAsLong()) : null;
+            String label=o.get("label").getAsString(), dim=o.get("dim").getAsString();
+            if (label.length()>80 || dim.length()>200 || a==null && kind!=Kind.BUILD && kind!=Kind.WAIT || b==null && kind==Kind.DIG) continue;
+            out.add(new Step(kind,label,dim,a,b,Math.clamp(o.get("seconds").getAsInt(),0,3600)));
+        } catch (RuntimeException skipped) { /* keep reading */ }
+        return out;
     }
 
     void start() {

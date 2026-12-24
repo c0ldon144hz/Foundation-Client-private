@@ -60,6 +60,6 @@ final class Rotator {
         if (Math.abs(sy)>Math.abs(dy)) { sy=dy; vy=0; }
         if (Math.abs(sp)>Math.abs(dp)) { sp=dp; vp=0; }
         // Same entry point as mouse movement, which also keeps the frame interpolation consistent.
-        p.changeLookDirection(sy/.15,sp/.15);
+        FreeCamera.turn(p,sy/.15,sp/.15);
     }
 }

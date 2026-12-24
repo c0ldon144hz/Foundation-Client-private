@@ -43,6 +43,10 @@ final class Waypoints {
             String now=key(c);
             if (!Objects.equals(now,key)) { close(); load(now); }
         }
+        boolean dead=c.player!=null && c.player.getHealth()<=0;
+        if (dead && !fell && FieldTools.settings.waypoints && FieldTools.settings.wayDeath)
+            Notifications.post(Notifications.Kind.WARNING,"Waypoints",died(c.player.getBlockPos(),dimension(c)));
+        fell=dead;
         if (dirty && ++age>=20) save();
     }
     private static String key(MinecraftClient c) {
@@ -94,7 +98,7 @@ final class Waypoints {
     }
     private boolean taken(String name) { return points.stream().anyMatch(p->p.name.equalsIgnoreCase(name)); }
     void remove(Point p) { if (points.remove(p)) changed(); }
-    void changed() { dirty=true; age=0; }
+    void changed() { dirty=true; age=0; version++; }
     /** This dimension first, nearest on top; places elsewhere after that, by name. */
     List<Point> sorted(BlockPos from,String dim) {
         var out=new ArrayList<>(points);
@@ -112,16 +116,60 @@ final class Waypoints {
         return out;
     }
 
+    /** Counts changes, so what is drawn is only worked out again when something did change. */
+    private int version, drawnVersion=-1, drawnRange;
+    private boolean drawnLink;
+    private String drawnDim="";
+    private BlockPos drawnFrom=BlockPos.ORIGIN;
+    private List<Point> drawn=List.of();
+    /** Like {@link #near}, kept from one frame to the next, and with the places of the linked dimension if wanted. */
+    List<Point> drawn(BlockPos from,String dim,Settings s) {
+        if (drawnVersion==version && drawnRange==s.wayRange && drawnLink==s.wayLink && drawnDim.equals(dim) && drawnFrom.getSquaredDistance(from)<9) return drawn;
+        drawnVersion=version; drawnRange=s.wayRange; drawnLink=s.wayLink; drawnDim=dim; drawnFrom=from.toImmutable();
+        var out=near(from,dim,s.wayRange);
+        if (s.wayLink) {
+            for (var p:points) {
+                var at=p.shown ? linked(p.pos(),p.dim,dim) : null;
+                if (at!=null && (s.wayRange==0 || at.getSquaredDistance(from)<=(double)s.wayRange*s.wayRange)) out.add(new Point(p.name+" · "+title(p.dim),at,dim,p.color));
+            }
+            out.sort(Comparator.comparingDouble(p->p.pos().getSquaredDistance(from)));
+        }
+        return drawn=List.copyOf(out);
+    }
+    /** Where a place in the Overworld lies in the Nether, or the other way round. Null for any other pair. */
+    static BlockPos linked(BlockPos p,String from,String to) {
+        if (from.equals("minecraft:overworld") && to.equals("minecraft:the_nether")) return new BlockPos(Math.floorDiv(p.getX(),8),p.getY(),Math.floorDiv(p.getZ(),8));
+        if (from.equals("minecraft:the_nether") && to.equals("minecraft:overworld")) return new BlockPos(p.getX()*8,p.getY(),p.getZ()*8);
+        return null;
+    }
+    static final String DEATH="Last death";
+    private boolean fell;
+    /** Keep the place of the last death. A renamed one stays, a new one takes the place of the old. */
+    String died(BlockPos at,String dim) {
+        points.removeIf(p->p.name.equals(DEATH));
+        String said=add(DEATH,at,dim);
+        if (said.startsWith("Saved")) points.getLast().color=0xffff5f6d;
+        return said;
+    }
+    /** Is something saved here already? */
+    boolean has(BlockPos at,String dim,double within) {
+        for (var p:points) if (p.dim.equals(dim) && p.pos().getSquaredDistance(at)<=within*within) return true;
+        return false;
+    }
+    boolean named(String name) { return taken(name); }
+
     // ---------------------------------------------------------------- files
 
     void close() {
         save();
         points.clear();
+        version++;
         key=null;
         dirty=locked=false;
     }
     void load(String world) {
         points.clear();
+        version++;
         key=world;
         dirty=locked=false;
         var file=folder.resolve(fileName(world));

@@ -2,6 +2,7 @@ package dev.foundation.game;
 
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.input.Input;
+import net.minecraft.client.input.KeyboardInput;
 import net.minecraft.client.network.ClientPlayerEntity;
 import net.minecraft.client.option.KeyBinding;
 import net.minecraft.client.world.ClientWorld;
@@ -16,7 +17,27 @@ public final class FreeCamera {
     private float yaw, pitch;
 
     public boolean active() { return player != null; }
-    public boolean controls(Object entity) { return player != null && entity == player; }
+    public boolean controls(Object entity) { return player != null && entity == player && !turning; }
+    /** Set while a module turns the player itself, so that turn is not taken for the mouse moving the view. */
+    static boolean turning;
+    static void turn(net.minecraft.entity.Entity who,double dx,double dy) {
+        turning=true;
+        try { who.changeLookDirection(dx,dy); } finally { turning=false; }
+    }
+    /** The player's own input, for a module about to drive: never the stand-in FreeCam left there. */
+    Input own(Input current) { return current==still && saved!=null ? saved : current; }
+    /** What a module puts back when it stops driving: the stand-in again while the view is away. */
+    Input give(Input original) {
+        if (!active() || !(original instanceof KeyboardInput)) return original;
+        saved=original;
+        return still;
+    }
+    /** The keys fly the view, so the player's own input stands aside. A module driving the player stays. */
+    private void standAside() {
+        if (!(player.input instanceof KeyboardInput)) return;
+        saved=player.input;
+        player.input=still;
+    }
     public Vec3d position(float delta) { return last.lerp(eye, delta); }
     public float yaw() { return yaw; }
     public float pitch() { return pitch; }
@@ -24,23 +45,28 @@ public final class FreeCamera {
         yaw = MathHelper.wrapDegrees(yaw + (float)dx * .15f);
         pitch = MathHelper.clamp(pitch + (float)dy * .15f, -90f, 90f);
     }
+    /** The wheel: a little faster or slower. */
+    boolean scroll(double amount) {
+        FieldTools.settings.speed=faster(FieldTools.settings.speed,amount>0);
+        return true;
+    }
+    static int faster(int speed,boolean up) { return Math.clamp(speed+(up ? 1 : -1)*Math.max(1,speed/6),1,50); }
+    private long warned;
     void toggle(MinecraftClient c) {
         if (active()) { stop(); return; }
         if (c.player==null || c.getCameraEntity()!=c.player || c.player.hasVehicle() || !c.player.isAlive()) return;
-        FieldTools.builder.pause("Camera active");
         player=c.player;
         world=c.world;
         last=eye=player.getEyePos();
         velocity=Vec3d.ZERO;
         yaw=player.getYaw();
         pitch=player.getPitch();
-        saved=player.input;
-        player.input=still;
-        player.setSprinting(false);
-        c.interactionManager.cancelBlockBreaking();
+        saved=null;
+        if (player.input instanceof KeyboardInput) player.setSprinting(false);
+        standAside();
     }
     void stop() {
-        if (player!=null && player.input==still) {
+        if (player!=null && player.input==still && saved!=null) {
             player.input=saved;
             KeyBinding.unpressAll();
         }
@@ -53,11 +79,16 @@ public final class FreeCamera {
     }
     void tick(MinecraftClient c) {
         if (!active()) return;
-        if (player!=c.player || player.input!=still || world!=c.world || c.getCameraEntity()!=player ||
-            !player.isAlive() || player.isRemoved() || player.hasVehicle() || player.hurtTime>0) {
+        if (player!=c.player || world!=c.world || c.getCameraEntity()!=player ||
+            !player.isAlive() || player.isRemoved() || player.hasVehicle() || player.hurtTime>0 && !FieldTools.settings.camStay) {
             stop();
             return;
         }
+        if (player.hurtTime>0 && System.nanoTime()-warned>4_000_000_000L) {
+            warned=System.nanoTime();
+            Notifications.post(Notifications.Kind.WARNING,"FreeCam","Your body is taking damage · "+Math.round(player.getHealth())+" HP");
+        }
+        standAside();
         last=eye;
         if (c.currentScreen!=null || c.isPaused()) return;
         var keys=c.options;
@@ -71,6 +102,8 @@ public final class FreeCamera {
         if (velocity.lengthSquared()<1.0E-6) velocity=Vec3d.ZERO;
         eye=eye.add(velocity);
         var offset=eye.subtract(player.getEyePos());
-        if (offset.lengthSquared()>256*256) eye=player.getEyePos().add(offset.normalize().multiply(256));
+        // As far as there is something to see.
+        double most=Math.max(256,c.options.getClampedViewDistance()*16);
+        if (offset.lengthSquared()>most*most) eye=player.getEyePos().add(offset.normalize().multiply(most));
     }
 }

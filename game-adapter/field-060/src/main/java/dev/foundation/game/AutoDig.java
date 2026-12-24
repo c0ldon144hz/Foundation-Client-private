@@ -37,7 +37,7 @@ final class AutoDig {
     private ClientWorld world;
     private BlockPos min, max;
     private int layer, passes, total, mined, minedAtPass, homeSlot=-1, aimTicks, failures, cursor;
-    private long ticks;
+    private long ticks, worked;
     private BlockPos target;
     private Vec3d point;
     private boolean mining;
@@ -55,7 +55,14 @@ final class AutoDig {
     void idle() { mining=false; walker.idle(); }
     int mined() { return mined; }
     int percent() { return total==0 ? 0 : Math.min(phase==Phase.DONE ? 100 : 99,(int)(100L*mined/total)); }
-    String progressText() { return mined+" / "+Math.max(total,mined)+"  ·  "+percent()+"%"; }
+    String progressText() {
+        int eta=running() ? eta(total-mined,mined,worked) : -1;
+        return mined+" / "+Math.max(total,mined)+"  ·  "+percent()+"%"+(eta>=0 ? "  ·  ETA "+AutoBuild.clock(eta) : "");
+    }
+    /** Seconds left at the pace so far, or -1 until that says something. */
+    static int eta(int left,int mined,long ticks) {
+        return mined<10 || ticks<100 || left<=0 ? -1 : (int)Math.min(359_999,Math.ceil(left*(ticks/20.0)/mined));
+    }
     BlockPos focus() { return running() ? target : null; }
     /** Both corners as a box, or null until both are set. */
     static Box area(Settings s) {
@@ -82,7 +89,7 @@ final class AutoDig {
         var s=FieldTools.settings;
         String wrong=problem(s);
         if (wrong!=null) { status=wrong; return; }
-        if (c.player==null || c.world==null || !c.player.isAlive() || c.player.isSpectator() || FieldTools.camera.active() || c.player.hasVehicle()) {
+        if (c.player==null || c.world==null || !c.player.isAlive() || c.player.isSpectator() || c.player.hasVehicle()) {
             status="Return to your player first";
             return;
         }
@@ -102,6 +109,7 @@ final class AutoDig {
         min=low;
         max=high;
         total=mined=minedAtPass=passes=cursor=0;
+        worked=0;
         given.clear();
         layer=max.getY();
         phase=Phase.COUNTING;
@@ -115,6 +123,8 @@ final class AutoDig {
         phase=counted ? Phase.PAUSED : Phase.IDLE;
         status=why;
     }
+    /** Pause for a reason the player should hear about. */
+    private void halt(String why) { pause(why); Notifications.post(Notifications.Kind.WARNING,"Auto Dig",why); }
     void cancel(String why) {
         release();
         phase=Phase.IDLE;
@@ -135,7 +145,7 @@ final class AutoDig {
         int kept=left();
         release();
         phase=Phase.DONE;
-        status="Dug "+mined+" blocks"+(kept>0 ? " · "+kept+" left standing" : "");
+        status="Dug "+mined+" blocks in "+AutoBuild.clock((int)(worked/20))+(kept>0 ? " · "+kept+" left standing" : "");
         var c=MinecraftClient.getInstance();
         if (c.player!=null) Notifications.post(Notifications.Kind.SUCCESS,"Auto Dig",status);
     }
@@ -185,16 +195,17 @@ final class AutoDig {
         if (!running()) return;
         mining=false;
         if (c.currentScreen!=null || c.isPaused()) { if (walker.active()) walker.tick(c); return; }
-        if (FieldTools.camera.active() || owner.hasVehicle()) { pause("Paused"); return; }
-        if (owner.hurtTime>0) { pause("Paused after taking damage"); return; }
+        if (owner.hasVehicle()) { pause("Paused"); return; }
+        if (AutoBuild.hurt(owner.hurtTime,owner.getHealth(),FieldTools.settings.workHealth)) { halt("Paused after taking damage"); return; }
         if (c.interactionManager==null) return;
         ticks++;
         if (ticks%100==0) times.clear();
         if (phase==Phase.COUNTING) { count(); return; }
+        worked++;
         if (walker.active()) { travelling(c); return; }
         var k=c.options;
-        if (k.forwardKey.isPressed() || k.backKey.isPressed() || k.leftKey.isPressed() || k.rightKey.isPressed()) { pause("You took over · press F9 to go on"); return; }
-        if (FieldTools.settings.digStopFull && owner.getInventory().getEmptySlot()<0) { pause("Inventory full · empty it and press F9"); return; }
+        if (!FieldTools.camera.active() && (k.forwardKey.isPressed() || k.backKey.isPressed() || k.leftKey.isPressed() || k.rightKey.isPressed())) { pause("You took over · press F9 to go on"); return; }
+        if (FieldTools.settings.digStopFull && owner.getInventory().getEmptySlot()<0) { halt("Inventory full · empty it and press F9"); return; }
         if (target!=null && (!wanted(target) || owner.getEyePos().distanceTo(point)>owner.getBlockInteractionRange()-.05)) {
             if (world.getBlockState(target).isAir()) mined++;
             target=null;
@@ -238,7 +249,7 @@ final class AutoDig {
         var state=world.getBlockState(target);
         int tool=Navigator.bestTool(owner,world,state,36);
         if (state.isToolRequired() && !owner.getInventory().getStack(tool).isSuitableFor(state) && !owner.isCreative()) {
-            pause("No usable tool for "+state.getBlock().getName().getString()+" · press F9 to go on");
+            halt("No usable tool for "+state.getBlock().getName().getString()+" · press F9 to go on");
             return;
         }
         Navigator.holdTool(c,owner,world,state,36);
@@ -260,6 +271,7 @@ final class AutoDig {
         }
         return false;
     }
+    private record Near(BlockPos pos,double cost) {}
     /** The due block in reach that needs the least turning, the one underfoot last. */
     private boolean choose() {
         var eye=owner.getEyePos();
@@ -267,14 +279,15 @@ final class AutoDig {
         if (list.isEmpty()) return false;
         float yaw=owner.getYaw(), pitch=owner.getPitch();
         var under=feet().down();
-        var cost=new HashMap<BlockPos,Double>();
+        var order=new ArrayList<Near>(list.size());
         for (var p:list) {
             var d=Vec3d.ofCenter(p).subtract(eye);
             float y=(float)Math.toDegrees(Math.atan2(-d.x,d.z)), t=(float)-Math.toDegrees(Math.atan2(d.y,d.horizontalLength()));
-            cost.put(p,AutoBuild.aimCost(yaw,pitch,y,t,true)+(layer-p.getY())*25+(p.equals(under) ? 400 : 0));
+            order.add(new Near(p,AutoBuild.aimCost(yaw,pitch,y,t,true)+(layer-p.getY())*25+(p.equals(under) ? 400 : 0)));
         }
-        list.sort(Comparator.comparingDouble(cost::get));
-        for (var p:list) {
+        order.sort(Comparator.comparingDouble(Near::cost));
+        for (var near:order) {
+            var p=near.pos();
             if (!safe(p)) continue;
             var at=visible(eye,p);
             if (at==null) continue;
@@ -288,12 +301,13 @@ final class AutoDig {
     private List<BlockPos> around(Vec3d eye,BlockPos feet) {
         var out=new ArrayList<BlockPos>();
         double reach=owner.getBlockInteractionRange();
+        var p=new BlockPos.Mutable();
         for (int y=layer;y>=Math.max(min.getY(),layer-1);y--) {
             if (Math.abs(y+.5-eye.y)>reach+.5) continue;
             for (int x=Math.max(min.getX(),feet.getX()-5);x<=Math.min(max.getX(),feet.getX()+5);x++)
                 for (int z=Math.max(min.getZ(),feet.getZ()-5);z<=Math.min(max.getZ(),feet.getZ()+5);z++) {
-                    var p=new BlockPos(x,y,z);
-                    if (Vec3d.ofCenter(p).squaredDistanceTo(eye)<(reach+.4)*(reach+.4) && due(p)) out.add(p);
+                    double dx=x+.5-eye.x, dy=y+.5-eye.y, dz=z+.5-eye.z;
+                    if (dx*dx+dy*dy+dz*dz<(reach+.4)*(reach+.4) && due(p.set(x,y,z))) out.add(p.toImmutable());
                 }
         }
         return out;

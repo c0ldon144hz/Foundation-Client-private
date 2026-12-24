@@ -352,6 +352,12 @@ final class Elytra {
         if (Double.isNaN(g)) g=groundAt(place.getX(),place.getZ());
         return Double.isNaN(g) ? Math.max(startY,owner.getY()-80) : g;
     }
+    /** The touchdown point itself, for the mark in the world. Null while that part isn't loaded. */
+    Vec3d touchdown() {
+        double dx=place.getX()+.5-owner.getX(), dz=place.getZ()+.5-owner.getZ(), flat=flat(), k=flat<1e-6 ? 0 : Math.max(0,flat-SHORT)/flat;
+        double x=owner.getX()+dx*k, z=owner.getZ()+dz*k, y=groundAt(x,z);
+        return Double.isNaN(y) ? null : new Vec3d(x,y,z);
+    }
     /** Lava or fire on top of the ground here, where it mustn't set down. */
     private boolean lavaAt(double x,double z,double ground) {
         var top=BlockPos.ofFloored(x,ground-1,z);

@@ -64,7 +64,7 @@ final class AutoTotem {
         var handler=owner.playerScreenHandler;
         if (!c.isWindowFocused() || c.isPaused() || owner.isSpectator() || c.interactionManager==null ||
             owner.currentScreenHandler!=handler || !handler.getCursorStack().isEmpty() ||
-            FieldTools.camera.active() || FieldTools.builder.running() || FieldTools.digger.running() ||
+            FieldTools.builder.running() || FieldTools.digger.running() ||
             org.lwjgl.glfw.GLFW.glfwGetMouseButton(c.getWindow().getHandle(),0)!=0 ||
             org.lwjgl.glfw.GLFW.glfwGetMouseButton(c.getWindow().getHandle(),1)!=0) return false;
         var slot=((dev.foundation.game.mixin.InventoryFocus)c.currentScreen).foundationFocusedSlot();
@@ -74,10 +74,10 @@ final class AutoTotem {
             lastHover=-1; return false;
         }
         if (slot.id==lastHover || !slot.canTakeItems(owner)) return false;
-        lastHover=slot.id;
         int target=hoverTarget(owner.getOffHandStack().isOf(Items.TOTEM_OF_UNDYING),
             inv.getStack(s.hoverSlot-1).isOf(Items.TOTEM_OF_UNDYING),s.hoverSlot);
         if (target<0 || !inv.getStack(target).isEmpty() && !slot.canInsert(inv.getStack(target))) return false;
+        lastHover=slot.id;
         c.interactionManager.clickSlot(handler.syncId,slot.id,target,SlotActionType.SWAP,owner);
         if (target==PlayerInventory.OFF_HAND_SLOT) {
             pending=10; popWindow=0; status="Hover to offhand";
@@ -126,7 +126,7 @@ final class AutoTotem {
         }
         if (held>=0 && inv.getSelectedSlot()!=held) { original=held=-1; age=-1; return false; }
         // A direct offhand swap preserves the current weapon's attack cooldown.
-        boolean classic=s.totemMode==Settings.TotemMode.CLASSIC
+        boolean classic=s.totemMode==Settings.TotemMode.CLASSIC && !owner.isUsingItem()
             && !(s.trigger && FieldTools.melee.triggerTarget!=null);
         if (++age<s.totemDelay) {
             if (classic) hold(inv,slot);

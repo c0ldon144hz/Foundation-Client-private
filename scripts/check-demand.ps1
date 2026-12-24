@@ -22,9 +22,9 @@ foreach($f in $cp){ if(!(Test-Path -LiteralPath $f)){throw "Missing library $f"}
 $target=Join-Path $root ('build/demand-'+[guid]::NewGuid().ToString('N').Substring(0,8))
 New-Item -ItemType Directory -Path "$target/mods" | Out-Null
 Copy-Item "$env:APPDATA/ModrinthApp/profiles/Crystal Pvp/mods/*.jar" "$target/mods"
-Copy-Item "$root/game-adapter/field-060/build/libs/foundation-game-0.18.1-smoke.jar" "$target/mods"
+Copy-Item "$root/game-adapter/field-060/build/libs/foundation-game-0.19.0-smoke.jar" "$target/mods"
 & "$root/scripts/init-config.ps1" -Path "$target/test.properties" -Port 43928
-$jars="$root/dist/Foundation Client 1.0/foundation-game-0.18.1.jar;$root/dist/Foundation Client 1.0/foundation-agent.jar"
+$jars="$root/dist/Foundation Client 1.0/foundation-game-0.19.0.jar;$root/dist/Foundation Client 1.0/foundation-agent.jar"
 Set-Content -LiteralPath "$target\fixture.marker" -Value ' disposable test'
 Set-Content -LiteralPath "$target\options.txt" -Encoding ASCII -Value @('version:4671','onboardAccessibility:false','tutorialStep:none','renderDistance:4','simulationDistance:5','guiScale:2','pauseOnLostFocus:false','maxFps:60','soundCategory_master:0.0')
 Write-Host "Testing in $target"

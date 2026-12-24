@@ -131,12 +131,27 @@ final class ToolScreen extends Screen {
         rows.add(new Action("Defaults","Restore Foundation shortcuts","Reset",false,()->{s.shortcuts=Shortcuts.DEFAULTS.clone(); cachedCats=null;}));
         return rows;
     }
+    private List<Row> storageRows(Settings s) {
+        var rows=new ArrayList<>(List.of(
+            new Toggle("Storage ESP","Every container through walls",()->s.storageEsp,()->s.storageEsp=!s.storageEsp),
+            new Stepper("Range","Chunks around you",()->s.storageRange,2,32,1,4,n->s.storageRange=n),
+            new Toggle("Fill","See-through sides besides the outline",()->s.storageFill,()->s.storageFill=!s.storageFill),
+            new Toggle("Tracers","Draw a line to each one",()->s.storageTracers,()->s.storageTracers=!s.storageTracers)));
+        for (var type:StorageEsp.Type.values()) {
+            int bit=1<<type.ordinal();
+            rows.add(new Toggle(type.title,"Show them",()->(s.storageShow&bit)!=0,()->s.storageShow^=bit));
+        }
+        return List.copyOf(rows);
+    }
     private List<Row> espRows(Settings s) {
         var rows=new java.util.ArrayList<Row>();
         rows.add(new Toggle("Block ESP","Outline selected blocks through walls",()->s.blockEsp,()->s.blockEsp=!s.blockEsp));
         rows.add(new Stepper("Range","Loaded blocks only, up to 512 marks",()->s.espRange,8,64,4,16,n->s.espRange=n));
         rows.add(new Swatch("Color","Outline and tracer color",()->s.espColor,n->s.espColor=n));
+        rows.add(new Toggle("Ore colors","Each ore, chest and spawner in its own color",()->s.espOres,()->s.espOres=!s.espOres));
+        rows.add(new Toggle("Fill","See-through sides besides the outline",()->s.espFill,()->s.espFill=!s.espFill));
         rows.add(new Toggle("Tracers","Draw a line to each result",()->s.espTracers,()->s.espTracers=!s.espTracers));
+        if (s==settings && s.blockEsp && !s.espBlocks.isEmpty()) rows.add(new Choice("Found","Blocks marked right now, 512 at most",()->String.valueOf(esp.marks.size()),null,null));
         rows.add(new Field("Find block","Type a block name, then click Add","block"));
         if (!blockQuery.isBlank()) {
             String filterText=blockQuery.replace(' ','_');
@@ -400,8 +415,8 @@ final class ToolScreen extends Screen {
     // ---------------------------------------------------------------- main menu: one drop-down panel per category
 
     /** Modules with a single on/off switch, which then sits right on their line. */
-    private static final Set<String> SWITCHED=Set.of("Block ESP","Shield Breaker","Hit Select","Target HUD","Auto Refill","TriggerBot","AimAssist","WTap","Auto Crystal","Anchor Macro","Auto Totem","Fast EXP","Base Finder","Structures","Amethyst","Waypoints",
-        "Auto Eat","Auto Tool","Tool Saver");
+    private static final Set<String> SWITCHED=Set.of("Block ESP","Player Detector","Vanish Detector","Storage ESP","Spawner ESP","Entity ESP","Base ESP","Base Hunt","Shield Breaker","Hit Select","Target HUD","Auto Refill","TriggerBot","AimAssist","WTap","Auto Crystal","Anchor Macro","Auto Totem","Fast EXP","Base Finder","Structures","Amethyst","Waypoints",
+        "Auto Eat","Auto Tool","Tool Saver","Elytra FX","Hit FX","Crystal FX","Ambience","Block Highlight","Crosshair","Zoom","Freelook","Low Health");
     /** One line about each module, for tooltips and search. */
     private static final Map<String,String> ABOUT=Map.ofEntries(
         Map.entry("Shield Breaker","Strikes raised shields with a hotbar axe"), Map.entry("Hit Select","Times hits by hurt ticks and attack charge"),
@@ -410,13 +425,19 @@ final class ToolScreen extends Screen {
         Map.entry("WTap","Interrupts forward movement after a hit"), Map.entry("Auto Crystal","Places and breaks end crystals near a target"),
         Map.entry("Anchor Macro","Charges and detonates respawn anchors"), Map.entry("Auto Totem","Keeps a totem in your offhand"),
         Map.entry("Fast EXP","Throws experience bottles quickly while held"), Map.entry("Block ESP","Outlines chosen blocks through walls"),
-        Map.entry("Base Finder","Scores loaded chunks for player builds"), Map.entry("Structures","Finds villages, chambers and other structures"),
+        Map.entry("Base Finder","Scores loaded chunks for player builds"), Map.entry("Base ESP","Highlights storage and redstone below Y 0"), Map.entry("Entity ESP","Players, mobs and items through walls"), Map.entry("Player Detector","Finds players far off, above or below"),
+        Map.entry("Vanish Detector","Spectators and vanished players"), Map.entry("Storage ESP","Every container through walls"), Map.entry("Spawner ESP","Spawners and what they spawn"),
+        Map.entry("Base Hunt","Explores deep tunnels and caves for bases"), Map.entry("Structures","Finds villages, chambers and other structures"),
         Map.entry("Amethyst","Finds geodes with crystal growth"), Map.entry("Waypoints","Saved places with beams, names and compass marks"),
         Map.entry("Scan Display","How finder results are shown"), Map.entry("AutoBuild","Builds imported schematics block by block"),
         Map.entry("Auto Dig","Digs out everything between two corners"), Map.entry("Path Finder","Walks to a destination you choose"),
         Map.entry("Task Queue","Runs walk, dig, build and wait steps in order"), Map.entry("Auto Eat","Eats when hungry or hurt"),
         Map.entry("Auto Tool","Takes the quickest tool when you mine"), Map.entry("Tool Saver","Stops before a tool breaks"),
-        Map.entry("World Effects","Beams, sonar pulses, build bursts and the compass"), Map.entry("Flair","Trail, halo, ripples and fireflies"),
+        Map.entry("World Effects","Beams, sonar pulses, build bursts and the compass"), Map.entry("Flair","Wings, trail, halo, shards, ripples, footprints and fireflies"),
+        Map.entry("Elytra FX","Wingtip trails, speed lines, a landing mark and a flight HUD"), Map.entry("Hit FX","Sparks, damage numbers, kill and totem effects"),
+        Map.entry("Crystal FX","Color, size, spin and light of end crystals"), Map.entry("Ambience","Petals, snow, embers, aurora and a tinted sky"),
+        Map.entry("Block Highlight","A colored outline that glides from block to block"), Map.entry("Crosshair","Your own crosshair, opening while a hit recharges"),
+        Map.entry("Zoom","Hold a key to look closer, scroll to go further"), Map.entry("Freelook","Hold a key to look around without turning"), Map.entry("Low Health","The screen's edges pulse red when health runs low"),
         Map.entry("FreeCam","Fly the view while your body stays put"), Map.entry("Keybinds","Foundation's own shortcuts"),
         Map.entry("Menu","Reset every setting"), Map.entry("Config Center","Save and load presets"),
         Map.entry("Theme","Colors, shadows, blur, corners, text size and speed"), Map.entry("Interface","Menu size, labels, motion and performance"),
@@ -1341,6 +1362,7 @@ final class ToolScreen extends Screen {
             new Choice("Area","Everything from corner to corner, both included",()->s.digASet && s.digBSet ? AutoDig.size(s) : "Not set",null,null),
             new Toggle("Keep containers","Leaves chests, furnaces, doors and tables",()->s.digKeep,()->s.digKeep=!s.digKeep),
             new Toggle("Stop when full","Pause when no inventory slot is free",()->s.digStopFull,()->s.digStopFull=!s.digStopFull),
+            new Stepper("Stop when hurt","After a hit at this health or less · 20 is any hit",()->s.workHealth,2,20,1,4,n->s.workHealth=n),
             new Toggle("Show area","Draw the area in the world",()->s.digShow,()->s.digShow=!s.digShow));
     }
     /** Corner pills: the block looked at, the block stood on, or coordinates from the clipboard. */
@@ -1518,6 +1540,8 @@ final class ToolScreen extends Screen {
         if (client!=null && client.player!=null) places(rows);
         rows.add(new Toggle("Light beams","A column of light on each place",()->s.wayBeams,()->s.wayBeams=!s.wayBeams));
         rows.add(new Toggle("Names","Name and distance over each place",()->s.wayNames,()->s.wayNames=!s.wayNames));
+        rows.add(new Toggle("Last death","Save where you died, in place of the one before",()->s.wayDeath,()->s.wayDeath=!s.wayDeath));
+        rows.add(new Toggle("Nether link","Show Overworld places in the Nether and back, 8 to 1",()->s.wayLink,()->s.wayLink=!s.wayLink));
         rows.add(new Stepper("Range","Hide ones further away · 0 shows all",()->s.wayRange,0,10_000,100,1000,n->s.wayRange=n));
         return rows;
     }
@@ -1583,7 +1607,7 @@ final class ToolScreen extends Screen {
         rows.add(new Field("New config","Type a name and press Enter. Empty gives it a number","preset"));
         rows.add(new Action("Save current",on.isEmpty() ? "Everything is off right now" : "On now: "+String.join(", ",on),"Save",true,this::savePreset));
         presets.forEach((name,about)->rows.add(new Pills(name,about,List.of(
-            new Pill("Load",!loaded.equals(name),()->run("Loaded "+name,Notifications.Kind.CONFIG_LOADED,()->{ Presets.load(presetFolder(),name,settings); loaded=name; })),
+            new Pill("Load",!loaded.equals(name),()->run("Loaded "+name,Notifications.Kind.CONFIG_LOADED,()->{ Presets.load(presetFolder(),name,settings); if (Live.on) settings.pvpOff(); loaded=name; })),
             new Pill(confirm.equals("save:"+name) ? "Sure?" : "Update",false,
                 ()->sure("save:"+name,()->run("Updated "+name,Notifications.Kind.CONFIG_SAVED,()->{ Presets.save(presetFolder(),name,settings); loaded=name; }))),
             new Pill(confirm.equals("delete:"+name) ? "Sure?" : "×",false,
@@ -1764,6 +1788,7 @@ final class ToolScreen extends Screen {
             new Multi("Clues","Which kinds of clue count: "+String.join(", ",kinds.stream().map(Enum::name).toList()),
                 kinds.stream().map(Enum::name).toList(),i->s.filters.contains(kinds.get(i)),
                 i->{ var kind=kinds.get(i); if (!s.filters.remove(kind)) s.filters.add(kind); })));
+        finder.add(new Stepper("Height band","Only bases this close to your height · 0 is all",()->s.baseBand,0,256,8,32,n->s.baseBand=n));
         finder.add(new Toggle("Tracers","Lines to results, even behind you",()->s.baseTracers,()->s.baseTracers=!s.baseTracers));
         finder.add(new Swatch("Color","Base marks, tracers and beams",()->s.baseColor,n->s.baseColor=n));
         String method=switch (s.method) {
@@ -1799,7 +1824,10 @@ final class ToolScreen extends Screen {
             new Toggle("Landing ripples","Rings spread where you land",()->s.ripples,()->s.ripples=!s.ripples),
             new Toggle("Fireflies","Small lights drift around you",()->s.fireflies,()->s.fireflies=!s.fireflies),
             new Toggle("Info strip","FPS, position and speed",()->s.infoStrip,()->s.infoStrip=!s.infoStrip),
-            new Toggle("Rainbow","Cycle colors instead of one",()->s.rainbow,()->s.rainbow=!s.rainbow)));
+            new Toggle("Wings","Six glowing feathers a side, in third person",()->s.wings,()->s.wings=!s.wings),
+            new Toggle("Shards","Five crystals circle you",()->s.shards,()->s.shards=!s.shards),
+            new Toggle("Footprints","Glowing steps that fade behind you",()->s.footprints,()->s.footprints=!s.footprints),
+            new Toggle("Rainbow","Cycle colors instead of one, in every effect",()->s.rainbow,()->s.rainbow=!s.rainbow)));
         // One color is only used while Rainbow is off.
         if (!s.rainbow) flair.add(new Swatch("Color","Used when Rainbow is off",()->s.flairColor,n->s.flairColor=n));
         List<Category> all=List.of(
@@ -1850,7 +1878,55 @@ final class ToolScreen extends Screen {
                 new Stepper("Bottle limit","Per hold · 0 for unlimited",()->s.expLimit,0,64,1,8,n->s.expLimit=n),
                 new Toggle("Swing","Animate each throw",()->s.expSwing,()->s.expSwing=!s.expSwing))),
             new Category("Block ESP",id("finder"),()->s.blockEsp,espRows(s)),
+            new Category("Player Detector",id("finder"),()->s.playerDetector,List.of(
+                new Toggle("Player Detector","Loaded players and the locator bar",()->s.playerDetector,()->s.playerDetector=!s.playerDetector),
+                new Toggle("Beams","A column of light where each one is",()->s.detectorBeams,()->s.detectorBeams=!s.detectorBeams),
+                new Toggle("Tracers","Lines to each one",()->s.detectorTracers,()->s.detectorTracers=!s.detectorTracers),
+                new Toggle("Arrows","Around the crosshair, toward players off screen",()->s.detectorArrows,()->s.detectorArrows=!s.detectorArrows),
+                new Toggle("List","Names, distance and height on screen",()->s.detectorList,()->s.detectorList=!s.detectorList),
+                new Toggle("Alert","A notice and a sound for someone new",()->s.detectorAlerts,()->s.detectorAlerts=!s.detectorAlerts),
+                new Stepper("Remember","Seconds a lost player stays marked",()->s.detectorKeep,0,600,10,60,n->s.detectorKeep=n),
+                new Toggle("Lightning","Far strikes, a hint that someone is there",()->s.detectorThunder,()->s.detectorThunder=!s.detectorThunder),
+                new Toggle("World events","Direction of Withers, End portals and dragon deaths",()->s.detectorEvents,()->s.detectorEvents=!s.detectorEvents),
+                new Stepper("Keep signals","Minutes a lightning or event mark stays",()->s.detectorSignalMinutes,1,60,1,10,n->s.detectorSignalMinutes=n),
+                new Swatch("Color","Everything the detector draws",()->s.detectorColor,n->s.detectorColor=n))),
+            new Category("Vanish Detector",id("finder"),()->s.vanishDetector,List.of(
+                new Toggle("Vanish Detector","Spectators and vanished players",()->s.vanishDetector,()->s.vanishDetector=!s.vanishDetector),
+                new Toggle("Boxes","Round each one, or where they were last seen",()->s.vanishBoxes,()->s.vanishBoxes=!s.vanishBoxes),
+                new Toggle("List","Who and why, on the right",()->s.vanishList,()->s.vanishList=!s.vanishList),
+                new Toggle("Alert","A notice and a sound for each one",()->s.vanishAlerts,()->s.vanishAlerts=!s.vanishAlerts))),
+            new Category("Storage ESP",id("finder"),()->s.storageEsp,storageRows(s)),
+            new Category("Spawner ESP",id("finder"),()->s.spawnerEsp,List.of(
+                new Toggle("Spawner ESP","Spawners through walls, with their mob",()->s.spawnerEsp,()->s.spawnerEsp=!s.spawnerEsp),
+                new Stepper("Range","Chunks around you",()->s.spawnerRange,2,32,1,4,n->s.spawnerRange=n),
+                new Toggle("Trial spawners","From trial chambers",()->s.spawnerTrials,()->s.spawnerTrials=!s.spawnerTrials),
+                new Toggle("Tracers","Lines to each one",()->s.spawnerTracers,()->s.spawnerTracers=!s.spawnerTracers),
+                new Toggle("Notify","Says when a new one turns up",()->s.spawnerAlerts,()->s.spawnerAlerts=!s.spawnerAlerts),
+                new Swatch("Color","Boxes and lines",()->s.spawnerColor,n->s.spawnerColor=n))),
+            new Category("Entity ESP",id("finder"),()->s.entityEsp,List.of(
+                new Toggle("Entity ESP","Everything the server sends, through walls",()->s.entityEsp,()->s.entityEsp=!s.entityEsp),
+                new Toggle("Players","Invisible ones too",()->s.entityPlayers,()->s.entityPlayers=!s.entityPlayers),
+                new Toggle("Hostile mobs","Monsters",()->s.entityHostiles,()->s.entityHostiles=!s.entityHostiles),
+                new Toggle("Creatures","Animals, villagers and other mobs",()->s.entityCreatures,()->s.entityCreatures=!s.entityCreatures),
+                new Toggle("Items","Dropped on the ground",()->s.entityItems,()->s.entityItems=!s.entityItems),
+                new Toggle("Everything else","Vehicles, arrows, pearls, crystals and more",()->s.entityOther,()->s.entityOther=!s.entityOther),
+                new Toggle("Names","Name, distance and health",()->s.entityNames,()->s.entityNames=!s.entityNames),
+                new Toggle("Tracers","Lines to players and mobs",()->s.entityTracers,()->s.entityTracers=!s.entityTracers),
+                new Swatch("Player color","Boxes and lines",()->s.entityPlayerColor,n->s.entityPlayerColor=n),
+                new Swatch("Hostile color","Boxes and lines",()->s.entityHostileColor,n->s.entityHostileColor=n),
+                new Swatch("Creature color","Boxes and lines",()->s.entityCreatureColor,n->s.entityCreatureColor=n),
+                new Swatch("Item color","Boxes",()->s.entityItemColor,n->s.entityItemColor=n))),
             new Category("Base Finder",id("finder"),()->s.bases,finder),
+            new Category("Base ESP",id("finder"),()->s.baseEsp,List.of(
+                new Toggle("Base ESP","Storage and redstone clusters through walls",()->s.baseEsp,()->s.baseEsp=!s.baseEsp),
+                new Stepper("Below Y","Only blocks under this height · 320 is every height",()->s.baseEspY,-56,320,8,64,n->s.baseEspY=n),
+                new Stepper("Range","Chunks around you",()->s.baseEspRange,2,16,1,4,n->s.baseEspRange=n),
+                new Stepper("Min. score","A chest is 3, a shulker box 5, a repeater 2",()->s.baseEspMin,1,60,1,5,n->s.baseEspMin=n),
+                new Toggle("Skip structures","Leaves out loot near spawners, vaults and ruins",()->s.baseEspSkip,()->s.baseEspSkip=!s.baseEspSkip),
+                new Toggle("Tracers","Lines to each cluster",()->s.baseEspTracers,()->s.baseEspTracers=!s.baseEspTracers),
+                new Toggle("Notify","Says when a new cluster turns up",()->s.baseEspAlerts,()->s.baseEspAlerts=!s.baseEspAlerts),
+                new Swatch("Storage","Chests, barrels, shulker boxes, hoppers",()->s.baseEspStorage,n->s.baseEspStorage=n),
+                new Swatch("Redstone","Wire, repeaters, pistons and the like",()->s.baseEspWire,n->s.baseEspWire=n))),
             new Category("Structures",id("finder"),()->s.structures,structureRows(s)),
             new Category("Amethyst",id("amethyst"),()->s.crystals,List.of(
                 new Toggle("Amethyst","Find geodes with crystal growth",()->s.crystals,()->s.crystals=!s.crystals),
@@ -1864,6 +1940,10 @@ final class ToolScreen extends Screen {
                 new Toggle("Mark results","Show results in the world",()->s.outlines,()->s.outlines=!s.outlines),
                 new Toggle("Result cards","Show findings on the HUD",()->s.cards,()->s.cards=!s.cards),
                 new Stepper("Max cards","Cards shown at once",()->s.maxCards,1,8,1,1,n->s.maxCards=n),
+                pick("Card order","Which results come first",new String[]{"Nearest","Strongest"},()->s.cardSort,n->s.cardSort=n),
+                new Toggle("Height","How far above or below you",()->s.cardHeight,()->s.cardHeight=!s.cardHeight),
+                new Toggle("New find notice","Says when a base, geode or structure turns up",()->s.findAlerts,()->s.findAlerts=!s.findAlerts),
+                new Toggle("Save finds","Keeps each one as a waypoint",()->s.findSave,()->s.findSave=!s.findSave),
                 new Toggle("Distance","Show distance and direction",()->s.distance,()->s.distance=!s.distance),
                 new Stepper("Merge radius","Join nearby results · 0 is off",()->s.mergeRadius,0,64,4,16,n->s.mergeRadius=n),
                 pick("Scan load","Frame time the scanner may use",Settings.Load.values(),l->l.title,()->s.load,l->s.load=l),
@@ -1884,10 +1964,11 @@ final class ToolScreen extends Screen {
                 s.natural ? new Choice("Strict aim","Required by vanilla rules",()->"On",null,null) :
                 new Toggle("Strict aim","Only click faces in line of sight",
                     ()->s.strictAim,()->s.strictAim=!s.strictAim),
+                new Stepper("Stop when hurt","After a hit at this health or less · 20 is any hit",()->s.workHealth,2,20,1,4,n->s.workHealth=n),
                 new Toggle("Ghost preview","Show blocks still to place",()->Overlay.preview,()->Overlay.preview=!Overlay.preview))),
             new Category("Auto Dig",id("build"),digger::busy,digRows(s)),
             new Category("Path Finder",id("camera"),navigator::active,elytraRows(s,List.of(
-                new Action("Path Finder",navigator.status()+" · "+Shortcuts.label(settings.shortcuts[3]),navigator.active() ? "Stop" : "Go",true,()->{ navigator.toggle(client); if (navigator.active()) close(); else message=navigator.status(); }),
+                new Action("Path Finder",navigator.status()+navigator.eta()+" · "+Shortcuts.label(settings.shortcuts[3]),navigator.active() ? "Stop" : "Go",true,()->{ navigator.toggle(client); if (navigator.active()) close(); else message=navigator.status(); }),
                 new Pills("Destination",destination(s),List.of(new Pill("Aim",false,()->destination(aimed(),"Look at a block first")),
                     new Pill("Paste",false,()->destination(Navigator.parse(client.keyboard.getClipboard()),"Copy coordinates such as 100 64 -200 first")),
                     new Pill("Here",false,()->destination(client.player==null ? null : client.player.getBlockPos(),"Join a world first")))),
@@ -1899,31 +1980,97 @@ final class ToolScreen extends Screen {
                 new Toggle("Sprint","On straight, level stretches",()->s.navSprint,()->s.navSprint=!s.navSprint),
                 new Stepper("Max drop","Blocks to fall at most",()->s.navDrop,1,3,1,1,n->s.navDrop=n),
                 new Toggle("Show route","Draw the way ahead",()->s.navShow,()->s.navShow=!s.navShow)))),
+            new Category("Base Hunt",id("camera"),hunt::active,List.of(
+                new Toggle("Base Hunt",hunt.active() ? hunt.status() : "Turns Base ESP on. A movement key takes over",hunt::active,()->{ hunt.toggle(client); message=hunt.status(); }),
+                new Stepper("Depth","Height to explore at",()->s.huntY,-59,0,1,8,n->s.huntY=n),
+                pick("Fresh base","What to do when Base ESP finds one",BaseHunt.REACTIONS,()->s.huntReact,n->s.huntReact=n),
+                new Stepper("Stop short","Blocks from the base to stop at",()->s.huntStop,4,32,1,4,n->s.huntStop=n),
+                new Toggle("Dig","Tunnel where no cave leads on. Needs a pickaxe",()->s.huntMine,()->s.huntMine=!s.huntMine),
+                new Toggle("Save finds","Keeps each one as a waypoint",()->s.huntSave,()->s.huntSave=!s.huntSave),
+                new Toggle("Follow leads","Walks toward places far signals pointed at",()->s.huntLeads,()->s.huntLeads=!s.huntLeads),
+                new Action("Leads",FieldTools.leads.all().size()+" places to check","Forget",!FieldTools.leads.all().isEmpty(),()->FieldTools.leads.clear(Waypoints.dimension(client))),
+                new Toggle("Lava safety","Keeps a block from lava and stays at Y -50 or higher",()->s.huntSafe,()->s.huntSafe=!s.huntSafe),
+                new Stepper("Stop when hurt","After a hit at this health or less · 20 is any hit",()->s.workHealth,2,20,1,4,n->s.workHealth=n))),
             new Category("Task Queue",id("display"),queue::busy,queueRows(s)),
             new Category("Auto Eat",id("display"),()->s.autoEat,List.of(
                 new Toggle("Auto Eat","Eats from your inventory, never anything harmful",()->s.autoEat,()->s.autoEat=!s.autoEat),
                 new Stepper("Eat at","Hunger points left, 20 is a full bar",()->s.eatAt,1,19,1,4,n->s.eatAt=n),
                 new Toggle("When hurt","Also below 70% health, so you heal",()->s.eatHurt,()->s.eatHurt=!s.eatHurt),
-                new Toggle("Golden apples","Use them when nothing else is left",()->s.eatGolden,()->s.eatGolden=!s.eatGolden))),
+                new Toggle("Golden apples","Use them when nothing else is left",()->s.eatGolden,()->s.eatGolden=!s.eatGolden),
+                new Toggle("Golden rescue","A golden apple when health runs low, even when full",()->s.eatRescue,()->s.eatRescue=!s.eatRescue),
+                new Stepper("Rescue at","Health points for the golden apple",()->s.eatRescueAt,2,18,1,4,n->s.eatRescueAt=n),
+                new Toggle("Out of food","Says when you are hungry and carry nothing safe",()->s.eatWarn,()->s.eatWarn=!s.eatWarn))),
             new Category("Auto Tool",id("build"),()->s.autoTool,List.of(
                 new Toggle("Auto Tool","Takes the quickest tool when you mine",()->s.autoTool,()->s.autoTool=!s.autoTool),
+                pick("Prefer","Smart: Fortune for ores, Silk Touch for glass, ice and shelves",Settings.PREFER,()->s.toolPrefer,n->s.toolPrefer=n),
                 new Toggle("All slots","Look outside the hotbar too",()->s.toolBag,()->s.toolBag=!s.toolBag),
                 new Toggle("Switch back","Hold the item from before again afterwards",()->s.toolBack,()->s.toolBack=!s.toolBack))),
             new Category("Tool Saver",id("build"),()->s.toolSaver,List.of(
                 new Toggle("Tool Saver","Swaps or stops before a tool breaks",()->s.toolSaver,()->s.toolSaver=!s.toolSaver),
-                new Stepper("Uses left","Stop at this many. Sneak to mine anyway",()->s.toolMin,2,200,1,10,n->s.toolMin=n))),
+                new Stepper("Uses left","Stop at this many. Sneak to mine anyway",()->s.toolMin,2,200,1,10,n->s.toolMin=n),
+                new Toggle("Armor notice","Says when armor or an elytra has under a tenth left",()->s.gearWarn,()->s.gearWarn=!s.gearWarn))),
             new Category("World Effects",id("visuals"),()->s.beams||s.sonar||s.compass,List.of(
                 pick("Box style",style,Settings.BoxStyle.values(),b->b.title,()->s.boxStyle,b->s.boxStyle=b),
                 new Stepper("Strength","How solid ghosts and highlights look",()->s.ghostOpacity,10,90,5,20,n->s.ghostOpacity=n),
                 new Toggle("Light beams","Columns of light over results",()->s.beams,()->s.beams=!s.beams),
                 new Toggle("Sonar pulse","A ring sweeps out with each scan",()->s.sonar,()->s.sonar=!s.sonar),
                 new Toggle("Build bursts","Blocks flash as they land",()->s.buildFx,()->s.buildFx=!s.buildFx),
-                new Toggle("Compass","Bearing strip with result markers",()->s.compass,()->s.compass=!s.compass))),
-            new Category("Flair",id("visuals"),()->s.trail||s.halo||s.ripples||s.fireflies||s.infoStrip,flair),
+                new Toggle("Compass","Bearing strip with result markers",()->s.compass,()->s.compass=!s.compass),
+                pick("Quality","How many particles and lines effects use",new String[]{"Low","Medium","High"},()->s.fxQuality,n->s.fxQuality=n),
+                new Stepper("FPS guard","Effects thin out under this frame rate · 0 is off",()->s.fxGuard,0,120,5,15,n->s.fxGuard=n),
+                new Choice("Frame cost","Time all world effects take in one frame",()->String.format(Locale.ROOT,"%.2f ms",Fx.cost/1000),null,null))),
+            new Category("Flair",id("visuals"),()->s.trail||s.halo||s.ripples||s.fireflies||s.infoStrip||s.wings||s.shards||s.footprints,flair),
+            new Category("Elytra FX",id("visuals"),()->s.elytraFx,List.of(
+                new Toggle("Elytra FX","Effects while you glide",()->s.elytraFx,()->s.elytraFx=!s.elytraFx),
+                new Toggle("Wingtip trails","Two ribbons in the air behind you",()->s.tips,()->s.tips=!s.tips),
+                new Toggle("Speed lines","Air rushing past once you are fast",()->s.speedLines,()->s.speedLines=!s.speedLines),
+                new Toggle("Landing mark","A ring where your course meets the ground",()->s.landing,()->s.landing=!s.landing),
+                new Toggle("Flight HUD","Speed, height, rockets and elytra wear",()->s.flightHud,()->s.flightHud=!s.flightHud))),
+            new Category("Hit FX",id("visuals"),()->s.hitFx,List.of(
+                new Toggle("Hit FX","Effects for your hits. Only looks",()->s.hitFx,()->s.hitFx=!s.hitFx),
+                new Toggle("Sparks","Fly off what you hit, golden on a critical",()->s.sparks,()->s.sparks=!s.sparks),
+                new Toggle("Damage numbers","The health each hit took",()->s.damage,()->s.damage=!s.damage),
+                new Toggle("Kill effect","When something you hit dies",()->s.killFx,()->s.killFx=!s.killFx),
+                pick("Kill style","Rising souls, a burst or a bolt",Settings.KILLS,()->s.killStyle,n->s.killStyle=n),
+                new Toggle("Totem burst","Rings and shards when anyone's totem pops",()->s.popFx,()->s.popFx=!s.popFx))),
+            new Category("Crystal FX",id("visuals"),()->s.crystalFx,List.of(
+                new Toggle("Crystal FX","Loops of light around end crystals",()->s.crystalFx,()->s.crystalFx=!s.crystalFx),
+                Live.on ? new Choice("Size","Needs a start with Foundation installed",()->"100",null,null) :
+                new Stepper("Size","Percent of the usual size. Hitboxes stay the same",()->s.crystalSize,50,200,5,25,n->s.crystalSize=n),
+                new Stepper("Spin","Percent of the usual speed · 0 stands still",()->s.crystalSpin,0,300,10,50,n->s.crystalSpin=n),
+                new Swatch("Color","Used when Rainbow is off",()->s.crystalTint,n->s.crystalTint=n))),
+            new Category("Ambience",id("visuals"),()->s.ambience,List.of(
+                new Toggle("Ambience","Weather, sky and northern lights",()->s.ambience,()->s.ambience=!s.ambience),
+                pick("Weather","What drifts through the air",Fx.WEATHER,()->s.weather,n->s.weather=n),
+                new Stepper("Amount","Percent",()->s.weatherAmount,10,100,5,20,n->s.weatherAmount=n),
+                new Toggle("Aurora","Northern lights at night and in the End",()->s.aurora,()->s.aurora=!s.aurora),
+                new Toggle("Sky tint","A wash of color over the sky",()->s.skyTint,()->s.skyTint=!s.skyTint),
+                new Stepper("Tint strength","Percent",()->s.skyStrength,5,100,5,20,n->s.skyStrength=n),
+                new Swatch("Tint color","Strongest at the horizon",()->s.skyColor,n->s.skyColor=n))),
+            new Category("Block Highlight",id("visuals"),()->s.blockGlide,List.of(
+                new Toggle("Block Highlight","Glides between blocks and fills up while you mine",()->s.blockGlide,()->s.blockGlide=!s.blockGlide),
+                new Swatch("Color","Used when Rainbow is off",()->s.highlightColor,n->s.highlightColor=n))),
+            new Category("Crosshair",id("visuals"),()->s.crosshair,List.of(
+                new Toggle("Crosshair","In place of the game's own",()->s.crosshair,()->s.crosshair=!s.crosshair),
+                pick("Style","Cross, dot, circle or corners",Fx.CROSSES,()->s.crossStyle,n->s.crossStyle=n),
+                new Stepper("Size","Length of the lines",()->s.crossSize,1,12,1,3,n->s.crossSize=n),
+                new Stepper("Gap","Free space in the middle",()->s.crossGap,0,10,1,3,n->s.crossGap=n),
+                new Toggle("Recharge","Opens after a hit and closes when ready again",()->s.crossMoves,()->s.crossMoves=!s.crossMoves),
+                new Swatch("Color","Used when Rainbow is off",()->s.crossColor,n->s.crossColor=n))),
+            new Category("Freelook",id("camera"),()->s.freelook,List.of(
+                new Toggle("Freelook","Hold "+Shortcuts.label(settings.shortcuts[Shortcuts.FREELOOK])+" to look around you. Change the key in Keybinds",()->s.freelook,()->s.freelook=!s.freelook))),
+            new Category("Zoom",id("visuals"),()->s.zoom,List.of(
+                new Toggle("Zoom","Hold "+Shortcuts.label(settings.shortcuts[Shortcuts.ZOOM])+", scroll to go further. Change the key in Keybinds",()->s.zoom,()->s.zoom=!s.zoom),
+                new Stepper("Strength","Times closer",()->s.zoomLevel,2,10,1,2,n->s.zoomLevel=n))),
+            new Category("Low Health",id("visuals"),()->s.pulse,List.of(
+                new Toggle("Low Health","A red heartbeat around the screen",()->s.pulse,()->s.pulse=!s.pulse),
+                new Stepper("Starts at","Health points, 20 is full",()->s.pulseAt,1,20,1,4,n->s.pulseAt=n))),
             new Category("FreeCam",id("camera"),camera::active,List.of(
                 new Action("FreeCam",camera.active() ? "Detached · "+Shortcuts.label(settings.shortcuts[1])+" returns" : "Fly the view, your body stays put",
                     camera.active() ? "Return" : "Detach",true,()->{ camera.toggle(client); close(); }),
-                new Stepper("Speed","Flight speed · Sprint for 3×",()->s.speed,1,50,1,5,n->s.speed=n))),
+                new Stepper("Speed","Flight speed · Sprint for 3×",()->s.speed,1,50,1,5,n->s.speed=n),
+                new Toggle("Scroll speed","The wheel makes it faster or slower",()->s.camScroll,()->s.camScroll=!s.camScroll),
+                new Toggle("Stay when hit","Damage doesn't end it, you only get a notice",()->s.camStay,()->s.camStay=!s.camStay))),
             new Category("Keybinds",id("display"),()->false,shortcutRows(s)),
             new Category("Menu",id("display"),()->false,List.of(
                 new Action("Defaults","Reset every setting. Configs, themes and waypoints stay",confirm.equals("defaults") ? "Sure?" : "Reset",false,
@@ -1970,6 +2117,7 @@ final class ToolScreen extends Screen {
             new Toggle("Ignore in Base Finder","Clues inside structures don't count",()->s.ignoreStructures,()->s.ignoreStructures=!s.ignoreStructures),
             new Stepper("Range","Search radius in blocks",()->s.structureRange,64,1024,32,128,n->s.structureRange=n),
             new Toggle("Outlines","Draw each structure's bounds",()->s.structureMarks,()->s.structureMarks=!s.structureMarks),
+            new Toggle("Names","Name and distance over each one that is sure",()->s.structureNames,()->s.structureNames=!s.structureNames),
             new Swatch("Color","Structure outlines",()->s.structureColor,n->s.structureColor=n),
             new Choice("Found",structures.source,()->summary,null,null),
             new Choice("Nearest",where,()->shown,null,null));

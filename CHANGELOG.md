@@ -1,5 +1,41 @@
 # Changelog
 
+## Foundation Client 1.0 — New visuals, better modules (game mod 0.19.0)
+
+**New visuals.** Eight new modules in the Visuals panel and three new effects in Flair. All start off, follow the theme
+(or Rainbow) and are drawn on your own screen only.
+
+- **Elytra FX:** wingtip trails, speed lines, a landing mark where your course meets the ground (or where the Path
+  Finder means to set down), and a flight HUD with speed, height, rockets and elytra wear.
+- **Hit FX:** sparks, damage numbers, three kill effects (Souls, Burst, Lightning) and a burst when anyone's totem pops.
+  It only watches hits; it never causes or changes one.
+- **Crystal FX:** loops of light around end crystals, with size, spin and color. Hitboxes stay the same.
+- **Ambience:** petals, snow, embers or stardust, northern lights at night and in the End, and a tint for the sky.
+- **Block Highlight:** the outline glides from block to block and fills up while you mine.
+- **Crosshair:** four styles, with size, gap and color. It opens after a hit and closes when the weapon is ready.
+- **Zoom:** hold C, scroll to go further. The mouse slows down with it. **Low Health:** a red heartbeat at the edges.
+- **Flair:** wings, circling shards and glowing footprints.
+
+**Made for FPS.** Everything lives in fixed memory, is skipped when off screen and goes out in the draw calls that were
+there before. World Effects has a **Quality** setting, an **FPS guard** that thins effects out while the frame rate is
+under a limit (45 by default), and a readout of what effects cost per frame. Finders, ghosts and markers skip what is
+off screen now too.
+
+**Every module but the PvP ones got better:**
+
+- **Block ESP:** mined and new blocks show at once, touching ores share one outline, each ore has its own color, and
+  sides can be filled. **Base Finder, Amethyst, Structures:** a notice for each new find, *Save finds* as waypoints,
+  names over structures, and cards that show the height and can be sorted by strength.
+- **Waypoints:** saves where you died, and *Nether link* shows Overworld places in the Nether and back (8 to 1).
+- **Path Finder:** shows the time left and counts Efficiency and Haste when it weighs digging. **AutoBuild, Auto Dig:**
+  a hit only pauses them at *Stop when hurt* health or less (14), with a notice; Auto Dig shows the time left.
+  **Task Queue:** steps are kept per world, also after closing the game, and it says when it is done or stuck.
+- **Auto Eat:** *Golden rescue* eats a golden apple when health runs low, and it says when no safe food is left.
+  **Auto Tool:** prefers Fortune for ores and Silk Touch for glass, ice and shelves. **Tool Saver:** warns once when
+  armor or an elytra is nearly worn out.
+- **FreeCam:** the wheel changes the speed, *Stay when hit* keeps it open with a notice, and it reaches as far as you
+  can see.
+
 ## Foundation Client 1.0 — Path Finder flies (game mod 0.18.1)
 
 - **Path Finder by elytra.** Trips of 300 blocks or more (setting *Fly from*) are flown when an elytra is worn or

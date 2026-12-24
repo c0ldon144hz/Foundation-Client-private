@@ -349,7 +349,7 @@ final class AutoBuild {
     void start(MinecraftClient c,boolean resume) {
         if (plan==null || running() || resume!=(phase==Phase.PAUSED)) return;
         if (c.world==null || c.player==null || c.interactionManager==null || !c.player.isAlive() ||
-            FieldTools.camera.active() || c.player.hasVehicle()) { status="Return to your player first"; return; }
+            c.player.hasVehicle()) { status="Return to your player first"; return; }
         if (plan.creative() && !solo(c)) { status="Creative requires a private Creative world"; return; }
         if (resume && (world!=c.world || owner!=c.player)) { cancel(); return; }
         var inv=c.player.getInventory();
@@ -405,6 +405,7 @@ final class AutoBuild {
         phase=Phase.COMPLETE;
         status="Build complete in "+clock((int)(runTicks/20))+(skipped>0 ? " · "+skipped+" skipped" : "")+(scaffold.isEmpty() ? "" : " · "+scaffold.size()+" scaffold blocks left");
         var c=MinecraftClient.getInstance();
+        if (c.player!=null) Notifications.post(skipped>0 ? Notifications.Kind.WARNING : Notifications.Kind.SUCCESS,"AutoBuild",status);
         if (c.getSoundManager()!=null) c.getSoundManager().play(net.minecraft.client.sound.PositionedSoundInstance.ui(net.minecraft.sound.SoundEvents.ENTITY_PLAYER_LEVELUP,1f,.6f));
     }
 
@@ -415,9 +416,13 @@ final class AutoBuild {
         expire();
         if (!running()) return;
         if (c.currentScreen!=null && !boxes.owns(c.currentScreen) || c.isPaused()) { mining=false; if (walker.active()) walker.tick(c); return; }
-        if (FieldTools.camera.active()) { pause("Paused while FreeCam is active"); return; }
+        
         if (owner.hasVehicle()) { pause("Dismount to keep building"); return; }
-        if (owner.hurtTime>0) { pause("Paused after taking damage"); return; }
+        if (hurt(owner.hurtTime,owner.getHealth(),FieldTools.settings.workHealth)) {
+            pause("Paused after taking damage");
+            Notifications.post(Notifications.Kind.WARNING,"AutoBuild",status);
+            return;
+        }
         if (plan.creative() && !solo(c)) { pause("Creative requires a private Creative world"); return; }
         if (c.interactionManager==null || c.getNetworkHandler()==null) return;
         runTicks++;
@@ -451,6 +456,8 @@ final class AutoBuild {
         moveOn(c);
     }
 
+    /** Hit, and low enough on health to stop working. */
+    static boolean hurt(int hurtTime,float health,int limit) { return hurtTime>0 && (limit>=20 || health<=limit); }
     /** Creative builds are done from the air: from the ground, the top of a two block wall is already out of sight. */
     private boolean airborne() { return !onFoot && owner.getAbilities().allowFlying && flies(); }
     /** There was no way by air, as from inside a closed house: take the next trip on foot, through the door. */

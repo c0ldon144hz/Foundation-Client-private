@@ -1,6 +1,19 @@
-# Foundation Client 1.0 (game mod 0.18.1)
+# Foundation Client 1.0 (game mod 0.19.0)
 
-Replace the previous Foundation **game** JAR with `foundation-game-0.18.1.jar` in a Fabric 1.21.11 profile with Java 21 and Fabric API. Keep only one copy of the game mod. The desktop diagnostic agent is independent. Press **Right Shift** in a world. Click a panel header to collapse it, drag it to move it.
+Replace the previous Foundation **game** JAR with `foundation-game-0.19.0.jar` in a Fabric 1.21.11 profile with Java 21 and Fabric API. Keep only one copy of the game mod. The desktop diagnostic agent is independent. Press **Right Shift** in a world. Click a panel header to collapse it, drag it to move it.
+
+## Visuals and module upgrades 0.19.0
+
+Open Right Shift → **Visuals**. The full list is in [CHANGELOG.md](../../CHANGELOG.md).
+
+- New modules: **Elytra FX**, **Hit FX**, **Crystal FX**, **Ambience**, **Block Highlight**, **Crosshair**, **Zoom** and **Low Health**. **Flair** gained wings, shards and footprints; the wings show in third person.
+- Zoom is on **C** once the module is on. Change it under Settings → Keybinds. The wheel zooms further while the key is held.
+- **World Effects → Quality** sets how many particles and lines there are. **FPS guard** thins them out while the frame rate is below its value and brings them back slowly; 0 turns it off. **Frame cost** shows what all world effects take per frame.
+- When Foundation is injected into a game that is already open, Crystal FX can't change the size of crystals. Everything else works.
+- **Stop when hurt** is shared by AutoBuild and Auto Dig: after a hit they pause only at that health or less. Set it to 20 to pause on any hit, as before.
+- Task Queue steps are kept in `config/foundation-game/queues`, one file per world, on this computer only.
+
+`scripts/test-tour.ps1 -Visuals` runs every effect, the module upgrades and a frame time comparison in a throwaway world. `-Only "look|modules|cost"` picks a part.
 
 ## Path Finder by elytra 0.18.1
 
@@ -154,4 +167,4 @@ One screen with a panel per category: PvP, Finders, Automation, Visuals, Configs
 
 **Auto Tool** takes the quickest tool when a block is mined by hand, and goes back to the item held before. **Tool Saver** swaps in another suitable tool at **Uses left**, or stops mining when there is none. Sneaking mines anyway. AutoBuild, Auto Dig and the Path Finder pick their own tools and keep to the same limit (8 at least).
 
-**Task Queue** runs steps in order: walk to a waypoint, dig the area set in Auto Dig, build the imported schematic, wait. When a step can't go on, the queue pauses and says why; **Go** tries again and **Skip** moves on. **Repeat** starts over after the last step. The steps are kept until the game closes or another world is joined. A key to start and pause it can be set in the controls.
+**Task Queue** runs steps in order: walk to a waypoint, dig the area set in Auto Dig, build the imported schematic, wait. When a step can't go on, the queue pauses and says why; **Go** tries again and **Skip** moves on. **Repeat** starts over after the last step. Each world keeps its own steps, also after the game closes. A key to start and pause it can be set in the controls.

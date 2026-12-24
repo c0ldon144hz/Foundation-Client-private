@@ -76,7 +76,7 @@ final class Melee {
         var p=c.player;
         if (!s.aim || s.aimMode==1 || p==null || c.world==null || c.currentScreen!=null ||
             !c.isWindowFocused() || c.isPaused() || c.getCameraEntity()!=p || aimTarget==null ||
-            aimTarget.isRemoved() || !aimTarget.isAlive() || !p.isAlive() || FieldTools.camera.active()) {
+            aimTarget.isRemoved() || !aimTarget.isAlive() || !p.isAlive()) {
             resetTurn();
             return;
         }
@@ -104,7 +104,7 @@ final class Melee {
         if (x==0) velocityYaw=0;
         if (y==0) velocityPitch=0;
         yaw+=x;pitch+=y;
-        if (!silent && (x!=0 || y!=0)) p.changeLookDirection(x/.15,y/.15);
+        if (!silent && (x!=0 || y!=0)) FreeCamera.turn(p,x/.15,y/.15);
     }
     private static double step(double error,double velocity,double dt) {
         if (Math.abs(error)<.04 || velocity*error<=0) return 0;
@@ -154,7 +154,7 @@ final class Melee {
         }
         double reach=p.getEntityInteractionRange();
         var cross=aimed(p,reach,s.triggerMobs);
-        var e=cross!=null ? cross : find(c,reach,s.sensitivity,s.triggerWeak,s.triggerMobs,true);
+        var e=cross==null && s.triggerMode==1 ? find(c,reach,s.sensitivity,s.triggerWeak,s.triggerMobs,true) : cross;
         if (s.triggerMode==1 && s.aim && s.aimMode==1 && aimTarget!=null) {
             var end=p.getEyePos().add(Vec3d.fromPolar((float)pitch,(float)yaw).multiply(p.getEntityInteractionRange()));
             e=p.canInteractWithEntity(aimTarget,0) && valid(p,aimTarget,s.triggerMobs)
@@ -175,9 +175,6 @@ final class Melee {
         if (refill) {triggerState="Refilling totem";return;}
         if (s.triggerMode==2 && e.hurtTime>0) {triggerState="Damage recovery";return;}
         if (!s.hitSelect && p.getAttackCooldownProgress(0)<.99f) {triggerState="Recharging";return;}
-        if (s.triggerMode!=1 && cross!=e) {
-            triggerState="Aim at target";return;
-        }
         if (!FieldTools.controller.strike(c,s,e)) {
             triggerState=FieldTools.controller.status;
             return;

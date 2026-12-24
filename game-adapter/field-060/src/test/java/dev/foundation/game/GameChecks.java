@@ -63,6 +63,25 @@ public final class GameChecks {
         SharedConstants.createGameVersion();
         Bootstrap.initialize();
         Path dir=Files.createTempDirectory(Path.of("build"),"checks");
+        var heard=new FarSignals();
+        var here=new Vec3d(0,64,0);
+        heard.in("overworld");
+        check(heard.lightning(new Vec3d(1000,70,0),here) && !heard.lightning(new Vec3d(1030,70,10),here));
+        check(heard.marks.size()==1 && heard.marks.getFirst().count==2);
+        // Thunder from the same strike adds nothing; from elsewhere it is a direction only.
+        check(!heard.thunder(160,1,here) && heard.thunder(0,160,here) && heard.marks.getLast().pos==null);
+        check(Math.abs(heard.marks.getLast().yaw)<.01f);
+        // A bolt placed after its thunder replaces the direction.
+        check(heard.lightning(new Vec3d(0,70,900),here) && heard.marks.size()==2);
+        var wither=heard.event(FarSignals.WITHER,-31.5,.5,here);
+        check(wither!=null && wither.pos==null && Math.abs(wither.yaw-90)<2);
+        check(heard.event(FarSignals.PORTAL,.5,.5,here)==null && heard.event(2001,32,0,here)==null);
+        check(heard.event(FarSignals.DRAGON,5,5,here).pos!=null);
+        heard.tick("overworld",0);
+        check(heard.marks.isEmpty());
+        heard.thunder(0,160,here);
+        heard.in("nether");
+        check(heard.marks.isEmpty());
         check(AutoTotem.source(true,i->i==7 || i==9)==7);
         check(AutoTotem.source(false,i->i==7 || i==9)==9);
         check(AutoTotem.source(true,i->false)==-1);
@@ -78,6 +97,25 @@ public final class GameChecks {
         check(!AutoTotem.needed(1,true,true,true,combatSettings));
         check(!AutoCrystal.damageReady(true,4) && AutoCrystal.damageReady(true,0) && AutoCrystal.damageReady(false,9));
         check(AutoCrystal.delay(3,0)==3);
+        check(BaseEsp.type("chest")==3 && BaseEsp.type("red_shulker_box")==5 && BaseEsp.weight(BaseEsp.type("repeater"))==2);
+        check(BaseEsp.type("trial_spawner")==-1 && BaseEsp.weight(-1)==0 && BaseEsp.type("redstone_ore")==0 && BaseEsp.type("stone")==0);
+        var loot=java.util.List.of(new BaseEsp.Hit(new BlockPos(0,-30,0),3,true),new BaseEsp.Hit(new BlockPos(9,-30,0),2,false),
+            new BaseEsp.Hit(new BlockPos(60,-30,0),3,true));
+        var groups=BaseEsp.cluster(loot,5);
+        check(groups.size()==1 && groups.getFirst().storage()==1 && groups.getFirst().redstone()==1 && groups.getFirst().score()==5);
+        check(BaseEsp.cluster(loot,1).size()==2 && BaseEsp.cluster(loot,6).isEmpty());
+        var boxes=new java.util.ArrayList<net.minecraft.util.math.BlockBox>();
+        check(BaseEsp.remember(boxes,groups.getFirst().box()) && !BaseEsp.remember(boxes,new net.minecraft.util.math.BlockBox(new BlockPos(20,-30,0)))
+            && BaseEsp.remember(boxes,new net.minecraft.util.math.BlockBox(new BlockPos(200,-30,0))));
+        var walked=new it.unimi.dsi.fastutil.longs.LongOpenHashSet();
+        check(BaseHunt.course(BlockPos.ORIGIN,0,walked)==0);
+        for (int far=32;far<=80;far+=16) { var p=BaseHunt.along(BlockPos.ORIGIN,0,far); walked.add(net.minecraft.util.math.ChunkPos.toLong(p.getX()>>4,p.getZ()>>4)); }
+        check(BaseHunt.course(BlockPos.ORIGIN,0,walked)!=0);
+        check(Finder.classify("diamond_block")==Settings.Kind.Containers && Finder.classify("lectern")==Settings.Kind.Workstations);
+        check(Settings.panelOf("Base ESP").equals("Finders") && Settings.panelOf("Base Hunt").equals("Automation"));
+        check(AutoCrystal.lagTicks(0)==0 && AutoCrystal.lagTicks(120)==3 && AutoCrystal.lagTicks(5000)==20);
+        var ahead=new net.minecraft.util.math.Vec3d(0,-.95,.31);
+        check(CombatController.facing(ahead,new net.minecraft.util.math.Vec3d(0,3,1)) && !CombatController.facing(ahead,new net.minecraft.util.math.Vec3d(0,-3,-1)));
         int randomDelay=AutoCrystal.delay(5,8);
         check(randomDelay>=5 && randomDelay<=13);
         combatSettings.autoTotem=combatSettings.autoCrystal=true;
@@ -318,6 +356,45 @@ public final class GameChecks {
         var onStair=Navigator.locate(view2,new Vec3d(8.5,1.5,.8),plain);
         check(onStair!=null && onStair.pos().equals(new BlockPos(8,2,0)));
         blocks2.remove(new BlockPos(8,1,0));
+        // A wary walker keeps a block away from lava, and will not open a block with lava two from it.
+        var wary=new RouteSearch.Options(true,true,false,3,0,null,null,false,true);
+        blocks2.put(new BlockPos(2,0,0),Blocks.LAVA.getDefaultState());
+        var around=new RouteSearch(view2,start,RouteSearch.at(view2,beyond,wary),wary,Set.of(),6000);
+        while (!around.advance(500));
+        check(RouteSearch.lavaBeside(view2,new BlockPos(2,1,0)));
+        check(around.complete() && around.route().stream().skip(1).noneMatch(s->RouteSearch.lavaBeside(view2,s.pos())));
+        blocks2.put(new BlockPos(2,0,0),Blocks.STONE.getDefaultState());
+        blocks2.put(new BlockPos(7,1,0),Blocks.LAVA.getDefaultState());
+        var wall=new RouteSearch.Step(new BlockPos(4,1,0),1,RouteSearch.Kind.WALK);
+        var into=new RouteSearch.Step(new BlockPos(5,1,0),1,RouteSearch.Kind.MINE);
+        check(RouteSearch.valid(view2,wall,into,digging));
+        check(!RouteSearch.valid(view2,wall,into,new RouteSearch.Options(true,true,false,3,0,digging.miner(),null,false,true)));
+        blocks2.remove(new BlockPos(7,1,0));
+        check(BaseHunt.depth(-55,true)==-50 && BaseHunt.depth(-55,false)==-55 && BaseHunt.depth(-20,true)==-20);
+        // Leads: signals close together add up, crossing bearings give a place, going there settles it, and they are kept.
+        var leads=new Leads(dir.resolve("leads"));
+        leads.in("server:test");
+        leads.point("over",1000,0,5,"Wither spawned");
+        leads.point("over",1040,0,1,"Lightning");
+        check(leads.all().size()==1 && leads.all().getFirst().score==6 && leads.best("nether",0,0)==null);
+        leads.heard("over",0,0,0,1,"Thunder");
+        leads.heard("over",500,500,90,1,"Thunder");
+        check(leads.all().stream().anyMatch(l->l.why.equals("Two bearings cross") && Math.hypot(l.x,l.z-500)<1));
+        var kept=new Leads(dir.resolve("leads"));
+        kept.in("server:test");
+        check(kept.all().size()==leads.all().size() && kept.best("over",0,0).score==6);
+        kept.visit("over",1010,0);
+        check(kept.all().stream().noneMatch(l->l.score==6));
+        // Zoom and Freelook are switched on once for older files, and a later "off" is respected.
+        Files.writeString(dir.resolve("hold.json"),"{\"zoom\":false}");
+        var older=Settings.read(dir.resolve("hold.json"));
+        older.holdDefaults();
+        check(older.zoom && older.freelook);
+        older.zoom=false;
+        older.save(dir.resolve("hold.json"));
+        older=Settings.read(dir.resolve("hold.json"));
+        older.holdDefaults();
+        check(!older.zoom && older.freelook);
         // Flying never passes through the wall.
         var air=new RouteSearch.Options(true,true,false,3,0,null,null,true);
         var over=new RouteSearch(view2,Navigator.locate(view2,new Vec3d(.5,1,.5),air),RouteSearch.at(view2,beyond,air),air,Set.of(),20000);
@@ -340,7 +417,7 @@ public final class GameChecks {
         fresh.bases=fresh.autoTotem=true; fresh.range=96; fresh.menuOpen.addAll(List.of("panel:PvP","Flair"));
         fresh.launch();
         check(fresh.enabled().isEmpty() && !fresh.autoTotem && fresh.range==96 && fresh.menuOpen.isEmpty());
-        // Presets: modules and their setup come back, personal things and PvP switches don't.
+        // Presets: every switch and its setup comes back; personal things stay yours.
         var presetDir=dir.resolve("presets");
         var setup=new Settings();
         setup.allOff();
@@ -354,7 +431,7 @@ public final class GameChecks {
         using.allOff();
         using.structures=true; using.seed="42"; using.menuSpots.put("Configs",new int[]{50,60}); using.menuOpen.add("panel:Configs"); using.menuPinned.add("Flair");
         Presets.load(presetDir,"My setup",using);
-        check(using.enabled().equals(List.of("Base Finder","Flair")) && using.range==40 && !using.structures && !using.autoCrystal);
+        check(using.enabled().containsAll(List.of("Base Finder","Flair")) && using.range==40 && !using.structures && using.autoCrystal);
         check(using.seed.equals("42") && using.menuSpots.keySet().equals(Set.of("Configs")) && using.menuOpen.contains("panel:Configs") && using.menuPinned.contains("Flair"));
         check(!Presets.valid("../x") && !Presets.valid("") && !Presets.valid(" a") && !Presets.valid("a".repeat(25)) && Presets.valid("PvE-1"));
         Files.writeString(presetDir.resolve("preset-bad.json"),"nope");
@@ -524,7 +601,125 @@ public final class GameChecks {
         check(!flairBack.trail && flairBack.halo && flairBack.rainbow && flairBack.flairColor==0xff123456);
         check(Flair.color(flairBack,3,.2)>>>24==255 && Flair.color(flairBack,0,0)!=Flair.color(flairBack,4,0));
         check(Flair.fade(0,1)==1 && Flair.fade(2,1)==0);
+        visualChecks(dir);
+        moduleChecks(dir);
         System.out.println(passed+" field checks passed");
+    }
+
+    /** The visual packs: their settings, the frame budget and the small sums behind them. */
+    static void visualChecks(Path dir) throws Exception {
+        var on=new Settings();
+        on.allOff();
+        check(on.enabled().isEmpty());
+        on.elytraFx=on.hitFx=on.crystalFx=on.ambience=on.blockGlide=on.crosshair=on.zoom=on.pulse=true;
+        var names=List.of("Elytra FX","Hit FX","Crystal FX","Ambience","Block Highlight","Crosshair","Zoom","Low Health");
+        check(on.enabled().equals(names));
+        for (var name:names) check(Settings.panelOf(name).equals("Visuals"));
+        on.weather=3; on.killStyle=2; on.crystalSize=150; on.crystalSpin=0; on.crossStyle=2; on.zoomLevel=7; on.fxQuality=1; on.fxGuard=0; on.skyColor=0xff123456; on.tips=false; on.workHealth=9; on.toolPrefer=3;
+        on.save(dir.resolve("visuals.json"));
+        var back=Settings.read(dir.resolve("visuals.json"));
+        check(back.enabled().equals(names) && back.weather==3 && back.killStyle==2 && back.crystalSize==150 && back.crystalSpin==0 && back.crossStyle==2 && back.zoomLevel==7);
+        check(back.fxQuality==1 && back.fxGuard==0 && back.skyColor==0xff123456 && !back.tips && back.speedLines && back.workHealth==9 && back.toolPrefer==3);
+        back.launch();
+        check(back.enabled().equals(List.of("Zoom")) && back.weather==3 && back.zoomLevel==7);
+        // A config brings every switch back, PvP ones included.
+        var switches=List.of("breaker","hitSelect","targetHud","refill","trigger","aim","tap","autoCrystal","autoTotem","anchorMacro","fastExp","playerDetector","zoom","freelook");
+        var chosen=new Settings();
+        for (var key:switches) Settings.class.getDeclaredField(key).setBoolean(chosen,true);
+        Presets.save(dir.resolve("switches"),"All",chosen);
+        var restored=new Settings();
+        Presets.load(dir.resolve("switches"),"All",restored);
+        for (var key:switches) { if (!Settings.class.getDeclaredField(key).getBoolean(restored)) System.out.println("NOT RESTORED "+key); }
+        for (var key:switches) check(Settings.class.getDeclaredField(key).getBoolean(restored));
+        Files.writeString(dir.resolve("visuals.json"),"{\"weather\":99,\"crystalSize\":9999,\"zoomLevel\":-4,\"fxQuality\":7,\"killStyle\":\"x\"}");
+        back=Settings.read(dir.resolve("visuals.json"));
+        check(back.weather==4 && back.crystalSize==200 && back.zoomLevel==2 && back.fxQuality==2 && back.killStyle==0);
+        var wings=new Settings();
+        wings.allOff(); wings.wings=true;
+        check(wings.enabled().equals(List.of("Flair")));
+        // The guard thins out quickly, comes back slowly, never quite to nothing, and stays out of the way when off.
+        check(Fx.guard(1,30,45,.1f)<1 && Fx.guard(.1f,5,45,1)==.1f && Fx.guard(.5f,60,45,.1f)>.5f && Fx.guard(.5f,47,45,.1f)==.5f && Fx.guard(.3f,5,0,.1f)==1);
+        check(1-Fx.guard(1,30,45,.1f)>Fx.guard(.5f,60,45,.1f)-.5f && Fx.guard(1,500,45,1)==1);
+        check(Fx.share(0)<Fx.share(1) && Fx.share(1)<Fx.share(2) && Fx.share(2)==1);
+        // A wider view needs a wider cone.
+        check(Fx.cone(110,1.8)<Fx.cone(70,1.8) && Fx.cone(70,2.4)<Fx.cone(70,1.3));
+        for (double v:new double[]{-31,-26,-.01,0,12,26,990.5}) check(Fx.wrap(v,26)>=0 && Fx.wrap(v,26)<=26);
+        check(Fx.night(6000)==0 && Fx.night(18000)==1 && Fx.night(18000+24000*7)==1 && Fx.night(13200)>0 && Fx.night(13200)<1);
+        check(Fx.danger(20,8)==0 && Fx.danger(0,8)==0 && Fx.danger(8,8)>0 && Fx.danger(1,8)>Fx.danger(6,8) && Fx.danger(1,8)<=1);
+        check(Fx.amount(4).equals("4") && Fx.amount(3.5f).equals("3.5") && Fx.amount(12.4f).equals("12"));
+        check(Fx.level(4,1)==4 && Fx.level(4,.01f)==1.5f && Fx.level(10,15)==30);
+    }
+    /** What the other modules learned. */
+    static void moduleChecks(Path dir) throws Exception {
+        // Block ESP: touching blocks share one outline.
+        BlockEsp.Same alone=(x,y,z)->false, pair=(x,y,z)->x==1 && y==0 && z==0;
+        check(Integer.bitCount(BlockEsp.edges(0,0,0,alone))==12 && Integer.bitCount(BlockEsp.faces(0,0,0,alone))==6);
+        check(Integer.bitCount(BlockEsp.edges(0,0,0,pair))==8 && Integer.bitCount(BlockEsp.faces(0,0,0,pair))==5);
+        check(BlockEsp.edges(0,0,0,(x,y,z)->true)==0 && BlockEsp.faces(0,0,0,(x,y,z)->true)==0);
+        check(BlockEsp.oreColor("minecraft:diamond_ore",1)!=BlockEsp.oreColor("minecraft:gold_ore",1) && BlockEsp.oreColor("minecraft:oak_planks",0xff010203)==0xff010203);
+        // Waypoints: the other dimension's places, and the last death only once.
+        check(Waypoints.linked(new BlockPos(800,64,-81),"minecraft:overworld","minecraft:the_nether").equals(new BlockPos(100,64,-11)));
+        check(Waypoints.linked(new BlockPos(100,64,-10),"minecraft:the_nether","minecraft:overworld").equals(new BlockPos(800,64,-80)) && Waypoints.linked(BlockPos.ORIGIN,"minecraft:the_end","minecraft:overworld")==null);
+        var ways=new Waypoints(dir.resolve("linked"));
+        ways.load("server:linked");
+        ways.add("Farm",new BlockPos(800,64,-80),"minecraft:overworld");
+        ways.add("Roof",new BlockPos(5,64,5),"minecraft:the_nether");
+        var s=new Settings();
+        s.wayRange=0; s.wayLink=false;
+        check(ways.drawn(BlockPos.ORIGIN,"minecraft:the_nether",s).size()==1);
+        s.wayLink=true;
+        var drawn=ways.drawn(BlockPos.ORIGIN,"minecraft:the_nether",s);
+        check(drawn.size()==2 && drawn.getLast().pos().equals(new BlockPos(100,64,-10)) && drawn.getLast().name.startsWith("Farm"));
+        check(ways.drawn(BlockPos.ORIGIN,"minecraft:the_nether",s)==drawn && ways.points().size()==2);
+        ways.points().getFirst().shown=false; ways.changed();
+        check(ways.drawn(BlockPos.ORIGIN,"minecraft:the_nether",s).size()==1);
+        ways.died(new BlockPos(1,2,3),"minecraft:overworld"); ways.died(new BlockPos(9,8,7),"minecraft:overworld");
+        check(ways.points().stream().filter(p->p.name.equals(Waypoints.DEATH)).map(Waypoints.Point::pos).toList().equals(List.of(new BlockPos(9,8,7))));
+        check(ways.has(new BlockPos(12,8,7),"minecraft:overworld",4) && !ways.has(new BlockPos(12,8,7),"minecraft:the_nether",4));
+        ways.close();
+        // New finds are told once, also when their middle shifts a little.
+        var scout=new Scout();
+        check(scout.fresh("base",new BlockPos(0,60,0),48) && !scout.fresh("base",new BlockPos(30,60,10),48) && scout.fresh("base",new BlockPos(200,60,0),48) && scout.fresh("geode",new BlockPos(0,60,0),48));
+        // Tools and working speed.
+        check(ToolCare.wish("diamond_ore",1)==1 && ToolCare.wish("glass",1)==2 && ToolCare.wish("stone",1)==0 && ToolCare.wish("stone",2)==2 && ToolCare.wish("stone",3)==1 && ToolCare.wish("diamond_ore",0)==0);
+        check(ToolCare.failing(20,363) && !ToolCare.failing(200,363) && !ToolCare.failing(0,0));
+        check(Navigator.speed(8,5)==34 && Navigator.speed(8,0)==8 && Navigator.speed(1,5)==1);
+        check(Navigator.eta(100,5).equals(" · "+AutoBuild.clock(20)) && Navigator.eta(100,0).isEmpty() && Navigator.eta(-1,5).isEmpty());
+        check(AutoDig.eta(100,50,1000)==100 && AutoDig.eta(100,3,1000)==-1 && AutoDig.eta(0,50,1000)==-1);
+        check(!AutoBuild.hurt(5,18,14) && AutoBuild.hurt(5,14,14) && !AutoBuild.hurt(0,2,14) && AutoBuild.hurt(5,20,20));
+        s.eatRescue=true; s.eatRescueAt=8;
+        check(AutoEat.rescue(8,false,s) && !AutoEat.rescue(9,false,s) && !AutoEat.rescue(5,true,s) && !AutoEat.rescue(0,false,s));
+        s.eatRescue=false;
+        check(!AutoEat.rescue(2,false,s));
+        check(FreeCamera.faster(12,true)==14 && FreeCamera.faster(1,false)==1 && FreeCamera.faster(50,true)==50 && FreeCamera.faster(2,true)==3);
+        check(Hud.level(2).isEmpty() && Hud.level(20).endsWith("20 up") && Hud.level(-9).endsWith("9 down"));
+        // The queue comes back with its world, and a damaged step doesn't cost the rest.
+        var idle=new TaskQueue.Worker() {
+            public String start(TaskQueue.Step step,boolean again) { return null; }
+            public TaskQueue.Result look(TaskQueue.Step step) { return TaskQueue.Result.GOING; }
+            public String why(TaskQueue.Step step) { return ""; }
+            public void halt(TaskQueue.Step step) {}
+            public void open() {}
+            public void close() {}
+        };
+        var first=new TaskQueue(idle);
+        first.folder=dir.resolve("queues");
+        first.world("server:a");
+        first.add(new TaskQueue.Step(TaskQueue.Kind.WAIT,"Wait 5 s","",null,null,5));
+        first.add(new TaskQueue.Step(TaskQueue.Kind.DIG,"Dig","minecraft:overworld",new BlockPos(1,-60,3),new BlockPos(-4,-58,6),0));
+        var second=new TaskQueue(idle);
+        second.folder=first.folder;
+        second.world("server:b");
+        check(second.steps().isEmpty());
+        second.world("server:a");
+        check(second.steps().equals(first.steps()) && !second.running());
+        second.clear();
+        var third=new TaskQueue(idle);
+        third.folder=first.folder;
+        third.world("server:a");
+        check(third.steps().isEmpty());
+        String json=TaskQueue.write(first.steps());
+        check(TaskQueue.parse("[{\"kind\":\"NOPE\"},7,"+json.substring(1)).equals(first.steps()));
     }
 
     static void packetChecks() {

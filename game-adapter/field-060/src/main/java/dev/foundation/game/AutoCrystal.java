@@ -45,6 +45,15 @@ final class AutoCrystal {
     static boolean damageReady(boolean sync,int hurtTime) {
         return !sync || hurtTime<=0;
     }
+    /** Round trip in ticks, so a slow answer isn't taken for a failed click. */
+    static int lagTicks(int latencyMs) {
+        return Math.clamp((latencyMs+49)/50,0,20);
+    }
+    private static int lag(MinecraftClient c) {
+        var network=c.getNetworkHandler();
+        var entry=network==null ? null : network.getPlayerListEntry(c.player.getUuid());
+        return entry==null ? 0 : lagTicks(entry.getLatency());
+    }
     double bob(Settings s) {
         if (!s.autoCrystal || !s.headBob || s.crystalMode!=Settings.CrystalMode.SILENT || bobStart==0) return 0;
         double phase=(System.nanoTime()-bobStart)/200_000_000.0;
@@ -84,6 +93,7 @@ final class AutoCrystal {
                 e->e.isAlive() && e.getId()!=lastHit && c.player.canInteractWithEntity(e,0) && c.player.canSee(e))) {
             double value=cost(entity.getEntityPos(),c.player,s);
             if (value<score) { best=entity; score=value; }
+            if (entity==tracking && value<Double.POSITIVE_INFINITY) return tracking;
         }
         return best;
     }
@@ -144,7 +154,7 @@ final class AutoCrystal {
         if (!result.isAccepted()) { status="Placement refused"; return; }
         c.player.swingHand(hand);
         pending=hit.getBlockPos().up();
-        pendingTicks=Math.max(4,placeWait+1);
+        pendingTicks=Math.max(4,placeWait+1)+lag(c);
         acted(s);
         status="Placing";
     }
@@ -193,7 +203,7 @@ final class AutoCrystal {
         if (pause>0) { status="Target down • "+pause--+"t"; return; }
         if (idle>0) { idle--; return; }
         if (lastHit!=-1 && c.world.getEntityById(lastHit) instanceof EndCrystalEntity old && old.isAlive()
-            && ++retryTicks>=6) { lastHit=-1; retryTicks=0; }
+            && ++retryTicks>=6+lag(c)) { lastHit=-1; retryTicks=0; }
         if (target==null || !valid(c.player,target,s) || !c.player.canSee(target)) {
             target=nearest(c,s);
             pairWindow=0;

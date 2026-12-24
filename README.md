@@ -1,25 +1,4 @@
-# Foundation Client
-
-Foundation Client 1.0 for Minecraft 1.21.11 includes the Fabric client, a separate Windows diagnostic app and the local Java agent. Use gameplay features only in worlds and on servers where you have permission.
-
-## Build the current Fabric client
-
-Install JDK 21 and Gradle 9.2.1. Set `JAVA_HOME` to the JDK directory and put Gradle on your path. From the repository root, run the following in PowerShell.
-
-```powershell
-.\scripts\build-game.ps1
-```
-
-The game build produces `dist/foundation-game-0.18.1.jar`. See the [game guide](game-adapter/field-060/README.md) for Fabric requirements, keybinds and settings. The older adapter in `game-adapter/fabric` is separate.
-
-## Project guide
-
-- [Game source](game-adapter/field-060/src/main) and [tests](game-adapter/field-060/src/test)
-- [Release history](CHANGELOG.md)
-- [Dear ImGui notices](third_party/README.md) and [font licenses](game-adapter/field-060/src/main/resources/licenses)
-
-## Windows diagnostics
-
+# Injectable Client Foundation
 
 Milestones 1–3 for **Minecraft 1.21.11 / Fabric**, with a **C++17 Windows x64
 frontend** and a **Java 21 agent**. The frontend authenticates a local agent,
@@ -37,7 +16,7 @@ profile. Startup loading remains available.
 ## Field tools for Fabric 1.21.11
 
 The [gameplay companion](game-adapter/field-060/README.md) includes Chunk Finder,
-Amethyst, AutoBuild, FreeCam, Auto Crystal, Anchor Macro, Fast EXP, Auto Totem, TriggerBot, AimAssist and WTap. Install `dist/foundation-game-0.18.1.jar` with
+Amethyst, AutoBuild, FreeCam, Auto Crystal, Anchor Macro, Fast EXP, Auto Totem, TriggerBot, AimAssist and WTap. Install `dist/foundation-game-0.19.0.jar` with
 Fabric API. Press **Right Shift** in a world. **F6** toggles FreeCam and
 **F8** pauses AutoBuild. The gameplay controls live in Minecraft and work
 independently of the desktop diagnostic connection.
@@ -122,7 +101,7 @@ two JARs. The full test script expects the artifacts produced by `build.ps1`.
 
 ## The app
 
-A small vertical window in the style of the in-game menu (Foundation Client 1.0, see [CHANGELOG.md](CHANGELOG.md)).
+A small vertical window in the style of the in-game menu (Foundation 2.9, see [CHANGELOG.md](CHANGELOG.md)).
 Its fonts and artwork come from the game mod: `scripts/embed-assets.ps1` writes them to
 `frontend/foundation_assets.hpp`; run it again if they change. Its colors follow the theme picked in that game's
 menu (Appearance → Theme) and fade over when it changes. The window has its own title bar with a live connection
@@ -267,7 +246,3 @@ Version references: [JDK Attach API](https://docs.oracle.com/en/java/javase/21/d
 [Java agent lifecycle](https://docs.oracle.com/en/java/javase/21/docs/api/java.instrument/java/lang/instrument/package-summary.html),
 [Fabric's 1.21.11 Java requirement](https://github.com/FabricMC/fabric-docs/blob/main/versions/1.21.11/develop/getting-started/setting-up.md),
 [Fabric Loader API](https://maven.fabricmc.net/docs/fabric-loader-0.18.4/net/fabricmc/loader/api/FabricLoader.html).
-
-## License
-
-Foundation is available under the [MIT License](LICENSE). Dear ImGui and the bundled fonts retain their original licenses, including when embedded in the desktop app.

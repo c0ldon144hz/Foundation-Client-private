@@ -4,11 +4,7 @@ dist/
 *.log
 client.properties
 
+.gradle/
 *.zip
-.env
-.env.*
-*.pem
-*.key
-*.pfx
-.idea/
-.vscode/
+__pycache__/
+test.properties

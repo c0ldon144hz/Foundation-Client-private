@@ -15,6 +15,6 @@ try {
     & $GradlePath -p "$root\game-adapter\field-060" --console=plain @tasks
     if ($LASTEXITCODE -ne 0) {throw 'Fabric build failed'}
     New-Item -ItemType Directory -Force "$root\dist" | Out-Null
-    Copy-Item -LiteralPath "$root\game-adapter\field-060\build\libs\foundation-game-0.18.1.jar" -Destination "$root\dist\foundation-game-0.18.1.jar"
+    Copy-Item -LiteralPath "$root\game-adapter\field-060\build\libs\foundation-game-0.19.0.jar" -Destination "$root\dist\foundation-game-0.19.0.jar"
     if ($WithSmokeTest) { & "$root\scripts\test-070.ps1" -JdkPath $JdkPath }
 } finally { $env:JAVA_HOME=$previous }

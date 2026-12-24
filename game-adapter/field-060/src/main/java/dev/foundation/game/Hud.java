@@ -24,13 +24,13 @@ import static dev.foundation.game.Ui.*;
  */
 final class Hud {
     static final String WATERMARK="watermark", MODULES="modules", COMPASS="compass", TARGET="target", COMBAT="combat",
-        FINDS="finds", INVENTORY="inventory", STATUS="status", INFO="info", NOTIFICATIONS="notifications";
-    static final List<String> ORDER=List.of(WATERMARK,MODULES,COMPASS,TARGET,COMBAT,FINDS,INVENTORY,STATUS,INFO,NOTIFICATIONS);
+        FINDS="finds", INVENTORY="inventory", STATUS="status", INFO="info", FLIGHT="flight", NOTIFICATIONS="notifications";
+    static final List<String> ORDER=List.of(WATERMARK,MODULES,COMPASS,TARGET,COMBAT,FINDS,INVENTORY,STATUS,INFO,FLIGHT,NOTIFICATIONS);
     static String title(String id) {
         return switch (id) {
             case WATERMARK -> "Watermark"; case MODULES -> "Active modules"; case COMPASS -> "Compass"; case TARGET -> "Target HUD";
             case COMBAT -> "Combat status"; case FINDS -> "Discoveries"; case INVENTORY -> "Inventory"; case STATUS -> "Task status";
-            case INFO -> "Info strip"; default -> "Notifications";
+            case INFO -> "Info strip"; case FLIGHT -> "Flight HUD"; default -> "Notifications";
         };
     }
     static boolean known(String id) { return ORDER.contains(id); }
@@ -75,6 +75,7 @@ final class Hud {
             case INVENTORY -> new Spot(0,.72f);
             case STATUS -> new Spot(.5f,.84f);
             case INFO -> new Spot(0,1);
+            case FLIGHT -> new Spot(.5f,.74f);
             default -> new Spot(1,1);
         };
         if (id.equals(INVENTORY)) s.visible=false;
@@ -106,8 +107,9 @@ final class Hud {
             case COMBAT -> !Live.on && (s.trigger && s.triggerHud || s.aim && s.aimHud || s.tap && s.tapHud || s.anchorMacro && s.anchorHud
                 || s.autoCrystal && s.crystalHud || s.autoTotem && s.totemHud);
             case FINDS -> s.cards && !finder.visible.isEmpty();
-            case STATUS -> camera.active() || eater.active() || navigator.active() || digger.busy() || builder.busy() || queue.busy();
+            case STATUS -> camera.active() || eater.active() || navigator.active() || hunt.active() || digger.busy() || builder.busy() || queue.busy();
             case INFO -> s.infoStrip;
+            case FLIGHT -> s.elytraFx && s.flightHud && MinecraftClient.getInstance().player!=null && MinecraftClient.getInstance().player.isGliding();
             default -> true;
         };
     }
@@ -159,6 +161,7 @@ final class Hud {
             case INVENTORY -> inventory(c,g,tr,x,y,sample);
             case STATUS -> status(g,tr,x,y,vw,sample);
             case INFO -> info(c,g,tr,x,y,sample);
+            case FLIGHT -> flight(c,g,tr,x,y,sample);
             default -> { }
         }
     }
@@ -237,49 +240,62 @@ final class Hud {
         String mode=settings.listModes ? m.mode().get() : "";
         return mode.isEmpty() ? m.name() : m.name()+" "+mode;
     }
+    /** One module's line in the list, kept from frame to frame. */
+    private static final class Line {
+        final Modules.Module m;
+        final String key;
+        String mode="";
+        int wide, x, top, color;
+        float in;
+        Line(Modules.Module m) { this.m=m; key="ml"+m.name(); }
+    }
+    private static List<Line> lines=List.of();
+    private static final ArrayList<Line> SHOWING=new ArrayList<>();
+    private static final Comparator<Line> WIDEST=Comparator.comparingInt((Line l)->-l.wide).thenComparing(l->l.m.name());
     private static void modules(DrawContext g,TextRenderer tr,int x,int y,boolean sample) {
         var s=settings;
-        LIST.clear();
-        for (var m:Modules.ALL) {
-            boolean on=sample ? SAMPLE_ON.contains(m.name()) : Modules.available(m) && m.on().getAsBoolean();
-            float v=T.to("ml"+m.name(),on ? 1 : 0,on ? Motion.NOTE_IN : Motion.NOTE_OUT,0);
-            if (v>.01f) LIST.add(m.name());
+        if (lines.isEmpty()) lines=Modules.ALL.stream().map(Line::new).toList();
+        SHOWING.clear();
+        int extra=10+(s.listBars ? 3 : 0), widest=0;
+        for (var l:lines) {
+            boolean on=sample ? SAMPLE_ON.contains(l.m.name()) : Modules.available(l.m) && l.m.on().getAsBoolean();
+            float v=T.to(l.key,on ? 1 : 0,on ? Motion.NOTE_IN : Motion.NOTE_OUT,0);
+            if (v<=.01f) continue;
+            l.in=Motion.easeOutCubic(v);
+            l.mode=s.listModes ? l.m.mode().get() : "";
+            l.wide=width(tr,l.m.name(),STRONG)+(l.mode.isEmpty() ? 0 : 4+width(tr,l.mode,BODY))+extra;
+            widest=Math.max(widest,l.wide);
+            SHOWING.add(l);
         }
-        if (LIST.isEmpty()) return;
-        LIST.sort(Comparator.comparingInt((String n)->-lineWidth(tr,Modules.get(n))).thenComparing(n->n));
+        if (SHOWING.isEmpty()) return;
+        SHOWING.sort(WIDEST);
         boolean right=s.listAlign==2 || (s.listAlign==0 && cur.x>.5f);
-        int widest=0;
-        for (var n:LIST) widest=Math.max(widest,lineWidth(tr,Modules.get(n))+10+(s.listBars ? 3 : 0));
-        int rowH=12, gap=s.listSpacing;
+        int rowH=12, gap=s.listSpacing, n=SHOWING.size();
         float ly=y;
         double t=System.nanoTime()/1e9;
         float base=opacity;
         int accent2=cur.accent!=0 ? mix(accent,0xff000000,.35f) : ACCENT_DEEP;
-        for (int i=0;i<LIST.size();i++) {
-            var m=Modules.get(LIST.get(i));
-            float v=Motion.easeOutCubic(T.get("ml"+m.name(),0));
-            int lw=lineWidth(tr,m)+10+(s.listBars ? 3 : 0);
-            int slide=Math.round(Motion.slide((1-v)*(lw+8)));
-            int lx=right ? x+widest-lw+slide : x-slide;
-            int top=Math.round(ly);
-            opacity=base*v;
-            if (s.listBackground) panel(g,lx,top,lw,rowH,Math.min(radius,3),alpha(PANEL,Math.round(200*SURFACE)));
-            float phase=LIST.size()<2 ? 0 : i/(float)(LIST.size()-1);
+        for (int i=0;i<n;i++) {
+            var l=SHOWING.get(i);
+            int slide=Math.round(Motion.slide((1-l.in)*(l.wide+8)));
+            l.x=right ? x+widest-l.wide+slide : x-slide;
+            l.top=Math.round(ly);
+            float phase=n<2 ? 0 : i/(float)(n-1);
             if (!Motion.reduced) phase=(float)(.5+.5*Math.sin((phase*2-t*.6)*Math.PI*.5+1));
-            int color=s.listGradient ? mix(accent,accent2,phase) : TEXT;
-            if (s.listBars) panel(g,right ? lx+lw-2 : lx,top+1,2,rowH-2,1,color);
-            int tx=lx+5+(s.listBars && !right ? 3 : 0);
-            text(g,tr,m.name(),STRONG,tx,top+2,s.listGradient ? color : TEXT);
-            String mode=s.listModes ? m.mode().get() : "";
-            if (!mode.isEmpty()) text(g,tr,mode,BODY,tx+width(tr,m.name(),STRONG)+4,top+2,SUB);
-            ly+=(rowH+gap)*v;
+            l.color=s.listGradient ? mix(accent,accent2,phase) : TEXT;
+            ly+=(rowH+gap)*l.in;
+        }
+        // Each kind of thing in one go, so the game can draw it together.
+        if (s.listBackground) for (var l:SHOWING) { opacity=base*l.in; panel(g,l.x,l.top,l.wide,rowH,Math.min(radius,3),alpha(PANEL,Math.round(200*SURFACE))); }
+        if (s.listBars) for (var l:SHOWING) { opacity=base*l.in; fill(g,right ? l.x+l.wide-2 : l.x,l.top+1,right ? l.x+l.wide : l.x+2,l.top+rowH-1,l.color); }
+        for (var l:SHOWING) {
+            opacity=base*l.in;
+            int tx=l.x+5+(s.listBars && !right ? 3 : 0);
+            text(g,tr,l.m.name(),STRONG,tx,l.top+2,l.color);
+            if (!l.mode.isEmpty()) text(g,tr,l.mode,BODY,tx+width(tr,l.m.name(),STRONG)+4,l.top+2,SUB);
         }
         opacity=base;
         rw=widest; rh=Math.max(1,Math.round(ly-y-gap));
-    }
-    private static int lineWidth(TextRenderer tr,Modules.Module m) {
-        String mode=settings.listModes ? m.mode().get() : "";
-        return width(tr,m.name(),STRONG)+(mode.isEmpty() ? 0 : 4+width(tr,mode,BODY));
     }
 
     // ------------------------------------------------------------------ target HUD
@@ -413,20 +429,32 @@ final class Hud {
         }
         rw=cardY>y ? 158 : 0; rh=Math.max(0,cardY-y-4);
     }
+    private static List<Finder.Discovery> cardsFrom=List.of(), cards=List.of();
+    /** Results in the order the cards show them. The scanner lists them nearest first. */
+    private static List<Finder.Discovery> cards(Settings s) {
+        if (s.cardSort==0) return finder.visible;
+        if (cardsFrom!=finder.visible) {
+            cardsFrom=finder.visible;
+            cards=cardsFrom.stream().sorted(Comparator.comparingInt(Finder.Discovery::score).reversed()).toList();
+        }
+        return cards;
+    }
+    /** How far above or below, left out when it is about level. */
+    static String level(int dy) { return Math.abs(dy)<4 ? "" : dy>0 ? "  ·  "+dy+" up" : "  ·  "+-dy+" down"; }
     private static void finds(MinecraftClient c,DrawContext g,TextRenderer tr,int x,int y,boolean sample) {
         var s=settings;
         int at=y, width=184, shownCards=0;
         if (finder.visible.isEmpty() && sample) {
             at=find(g,tr,x,at,width,Items.CHEST,"Possible base",s.baseColor,"14 clues · 2 areas","212m NE  ·  1204, 64, -388","Containers, Lights, Workstations","s1");
             at=find(g,tr,x,at,width,Items.AMETHYST_CLUSTER,"Amethyst geode",s.crystalColor,"6 cells","84m W  ·  -96, 22, 140","Budding and crystal cells","s2");
-        } else for (var d:finder.visible) {
+        } else for (var d:cards(s)) {
             if (shownCards>=s.maxCards) break;
             shownCards++;
             int color=d.crystal() ? s.crystalColor : s.baseColor;
             String qty=d.count()+(d.crystal() ? " cell" : " clue")+(d.count()==1 ? "" : "s")+(d.sections()>1 ? " · "+d.sections()+" areas" : "");
             String where=d.pos().toShortString();
             if (s.distance && c.player!=null) where=(int)Math.round(Math.sqrt(c.player.getBlockPos().getSquaredDistance(d.pos())))+"m "+
-                Overlay.compass(c.player.getX(),c.player.getZ(),d.pos())+"  ·  "+where;
+                Overlay.compass(c.player.getX(),c.player.getZ(),d.pos())+(s.cardHeight ? level(d.pos().getY()-c.player.getBlockY()) : "")+"  ·  "+where;
             at=find(g,tr,x,at,width,d.icon().asItem(),d.title(),color,qty,where,d.detail(),"card"+d.pos().asLong());
         }
         rw=at>y ? width : 0; rh=Math.max(0,at-y-4);
@@ -490,9 +518,10 @@ final class Hud {
         String step=queue.running() ? "TASK "+(queue.at()+1)+"/"+queue.steps().size()+"  " : "";
         String caption, detail;
         int percent=-1;
-        if (camera.active()) { caption="FREECAM"; detail=BlockPos.ofFloored(camera.position(1)).toShortString(); }
+        if (camera.active()) { caption="FREECAM"; detail=BlockPos.ofFloored(camera.position(1)).toShortString()+"   speed "+settings.speed; }
         else if (eater.active()) { caption=step+"EATING"; detail=eater.status(); }
-        else if (navigator.active()) { caption=step+"PATH"; detail=navigator.status(); }
+        else if (navigator.active()) { caption=step+"PATH"; detail=navigator.status()+navigator.eta(); }
+        else if (hunt.active()) { caption="BASE HUNT"; detail=hunt.status()+"   "+hunt.found+" found"; }
         else if (digger.busy()) {
             caption=step+(digger.running() ? "DIGGING" : "PAUSED");
             detail=digger.phase()==AutoDig.Phase.COUNTING ? digger.status() : digger.progressText()+"   "+digger.status();
@@ -545,6 +574,30 @@ final class Hud {
         text(g,tr,sp,STRONG,tx,y+4,TEXT); tx+=width(tr,sp,STRONG)+3; text(g,tr,"M/S",MONO,tx,y+5,SUB);
         rw=w; rh=h;
     }
+    private static final String[] FLIGHT_LABELS={"M/S","HEIGHT","ROCKETS","ELYTRA"};
+    /** Speed, free height, rockets and elytra wear while gliding. */
+    private static void flight(MinecraftClient c,DrawContext g,TextRenderer tr,int x,int y,boolean sample) {
+        var you=c.player;
+        if (you==null || !you.isGliding() && !sample) return;
+        boolean real=you.isGliding();
+        double speed=real ? you.getVelocity().length()*20 : 32.4;
+        var worn=you.getEquippedStack(EquipmentSlot.CHEST);
+        int height=real ? Fx.height : 64, rockets=real ? Fx.rockets : 48, uses=real && worn.isDamageable() ? 100*(worn.getMaxDamage()-worn.getDamage())/worn.getMaxDamage() : 87;
+        int cell=46, w=cell*4+8, h=32;
+        box(g,x,y,w,h);
+        for (int i=0;i<4;i++) {
+            String value=switch (i) { case 0 -> String.format(Locale.ROOT,"%.1f",speed); case 1 -> height<0 ? "—" : String.valueOf(height); case 2 -> String.valueOf(rockets); default -> uses+"%"; };
+            boolean low=i==2 && rockets<=3 || i==3 && uses<=10 || i==1 && height>=0 && height<8 && speed>20;
+            int mid=x+4+cell*i+cell/2;
+            centered(g,tr,value,STRONG,mid,y+6,low ? WARN : TEXT);
+            centered(g,tr,FLIGHT_LABELS[i],MONO,mid,y+17,SUB);
+            if (i>0) fill(g,x+4+cell*i,y+7,x+5+cell*i,y+23,LINE);
+        }
+        int bar=w-16;
+        fill(g,x+8,y+h-4,x+8+bar,y+h-3,0x22ffffff);
+        hgrad(g,x+8,y+h-4,Math.round(bar*T.to("flight",(float)Math.clamp(speed/60,0,1),250,0)),1,accent,ACCENT_DEEP);
+        rw=w; rh=h;
+    }
     /**
      * Bearing strip: cardinal letters, tick marks, and a marker for each finder result, structure, waypoint and
      * AutoBuild's next block. Markers outside the strip sit at its edge.
@@ -579,7 +632,7 @@ final class Hud {
         }
         if (settings.waypoints) {
             int n=0;
-            for (var p:waypoints.near(c.player.getBlockPos(),Waypoints.dimension(c),settings.wayRange)) { if (n++>=16) break; marker(g,eye,Vec3d.ofCenter(p.pos()),yaw,p.color,x,width,y,cx,ppd,span); }
+            for (var p:waypoints.drawn(c.player.getBlockPos(),Waypoints.dimension(c),settings)) { if (n++>=16) break; marker(g,eye,Vec3d.ofCenter(p.pos()),yaw,p.color,x,width,y,cx,ppd,span); }
         }
         var focus=builder.focus();
         if (focus!=null) marker(g,eye,Vec3d.ofCenter(focus),yaw,WARN,x,width,y,cx,ppd,span);

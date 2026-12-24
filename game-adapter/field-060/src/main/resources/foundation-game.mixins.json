@@ -1,6 +1,6 @@
 {
   "required": true, "package": "dev.foundation.game.mixin", "compatibilityLevel": "JAVA_21",
   "client": ["InventoryFocus", "TapInputHook", "CameraHook", "MouseHook", "AnchorClickHook", "InteractionHook", "HandHook", "WorldUpdateHook", "SoundHook", "BlockItemAccess",
-             "PipelineSnippets", "LayerFactory"],
+             "PipelineSnippets", "LayerFactory", "WheelHook", "CrystalHook"],
   "injectors": { "defaultRequire": 1 }
 }

@@ -25,7 +25,8 @@ final class RouteSearch {
     /** {@code y} is the exact height of the feet when standing there. */
     record Step(BlockPos pos,double y,Kind kind) {}
     /** {@code blocks} is how many blocks may be placed along one route. */
-    record Options(boolean doors,boolean swim,boolean leap,int drop,int blocks,Miner miner,LongPredicate place,boolean fly) {
+    record Options(boolean doors,boolean swim,boolean leap,int drop,int blocks,Miner miner,LongPredicate place,boolean fly,boolean wary) {
+        Options(boolean doors,boolean swim,boolean leap,int drop,int blocks,Miner miner,LongPredicate place,boolean fly) { this(doors,swim,leap,drop,blocks,miner,place,fly,false); }
         Options(boolean doors,boolean swim,boolean leap,int drop,int blocks) { this(doors,swim,leap,drop,blocks,null,null,false); }
     }
     /** Cost of breaking a block, in walked blocks, or infinity when it must stay. */
@@ -207,6 +208,10 @@ final class RouteSearch {
     /** Every move possible from a place, with its cost in roughly tenths of a walking block per tick. */
     static void moves(BlockView w,Step from,Options o,Move out) {
         if (o.fly()) { flights(w,from,o,out); return; }
+        if (o.wary()) {
+            var all=out;
+            out=(step,cost)->{ if (safe(w,from,step,o)) all.to(step,cost); };
+        }
         var p=from.pos();
         int x=p.getX(), y=p.getY(), z=p.getZ();
         double feet=from.y();
@@ -296,6 +301,26 @@ final class RouteSearch {
             double s=stand(w,down,o);
             if (!Double.isNaN(s)) out.to(new Step(down,s,climbable(w,down) ? Kind.CLIMB : Kind.SWIM),water(w,down) ? 3 : 1.5);
         }
+    }
+    private static boolean lava(BlockView w,BlockPos p) {
+        var fluid=w.getFluidState(p).getFluid();
+        return fluid==net.minecraft.fluid.Fluids.LAVA || fluid==net.minecraft.fluid.Fluids.FLOWING_LAVA;
+    }
+    /** Lava in the ring of blocks round a body here: beside it, up to two under the feet or just over the head. */
+    static boolean lavaBeside(BlockView w,BlockPos p) {
+        var at=new BlockPos.Mutable();
+        for (int x=-1;x<=1;x++) for (int z=-1;z<=1;z++) for (int y=-2;y<=2;y++)
+            if (lava(w,at.set(p.getX()+x,p.getY()+y,p.getZ()+z))) return true;
+        return false;
+    }
+    /** A wary walker never steps up to lava, and never opens a block with lava within two of it. */
+    private static boolean safe(BlockView w,Step from,Step to,Options o) {
+        // Already beside it, any way out must stay possible.
+        if (lavaBeside(w,to.pos()) && !lavaBeside(w,from.pos())) return false;
+        if (to.kind()==Kind.MINE || to.kind()==Kind.DIG) for (var cell:obstacles(w,from,to,o))
+            for (var near:BlockPos.iterate(cell.add(-2,-2,-2),cell.add(2,2,2)))
+                if (near.getManhattanDistance(cell)<=2 && lava(w,near)) return false;
+        return true;
     }
     private static boolean mayPlace(Options o,BlockPos p) { return o.place()==null || o.place().test(p.asLong()); }
     /** Feet height while flying through a cell: just off its floor, as touching the ground ends the flight. */

@@ -8,6 +8,7 @@ import static dev.foundation.game.FieldTools.settings;
 
 /**
  * Cosmetic effects around your own player: a ribbon trail, a halo, landing ripples, fireflies and an info strip.
+ * Wings, circling shards and footprints belong to it as well and are drawn by {@link Fx}.
  * They are drawn only on your screen, hide behind terrain, and never mark other players or hidden blocks.
  */
 final class Flair {
@@ -38,20 +39,20 @@ final class Flair {
         // The halo would sit in front of your eyes in first person, so it waits for third person or FreeCam.
         if (s.halo && !you.isInvisible() && (!c.options.getPerspective().isFirstPerson() || FieldTools.camera.active())) {
             double y=at.y+you.getHeight()+.28+Math.sin(t*2)*.03;
-            for (int i=0;i<28;i++) {
-                double a=2*Math.PI*i/28+t, b=2*Math.PI*(i+1)/28+t;
-                int col=Ui.alpha(color(s,t,i/28.0),230);
-                WorldFx.line(m,cam,at.x+Math.cos(a)*.34,y,at.z+Math.sin(a)*.34,at.x+Math.cos(b)*.34,y,at.z+Math.sin(b)*.34,col,col,3f,WorldFx.lines);
+            if (Fx.seen(at.x,y,at.z,.5)) for (int i=0;i<Fx.CIRCLE;i+=2) {
+                int col=Ui.alpha(color(s,t,i/(double)Fx.CIRCLE),230);
+                WorldFx.line(m,cam,at.x+Fx.COS[i]*.34,y,at.z+Fx.SIN[i]*.34,at.x+Fx.COS[i+2]*.34,y,at.z+Fx.SIN[i+2]*.34,col,col,3f,WorldFx.lines);
             }
         }
         if (s.fireflies) for (int i=0;i<FIREFLIES;i++) {
             // Each one follows its own slow loop; the golden angle spreads them evenly around you.
             double a=i*2.39996+t*(.08+i%5*.02), r=1.8+i%7*.65;
             double x=at.x+Math.cos(a)*r, y=at.y+.4+i%6*.45+Math.sin(t*.9+i)*.3, z=at.z+Math.sin(a)*r;
-            double size=.018+.01*Math.sin(t*3+i*1.7);
-            int glow=(int)(120+110*Math.sin(t*2.2+i*2.1));
-            WorldFx.cube(m,cam,new Box(x-size,y-size,z-size,x+size,y+size,z+size),
-                Ui.alpha(color(s,t,i/(double)FIREFLIES),Math.clamp(glow,0,230)),WorldFx.fill);
+            float size=.03f+.012f*(float)Math.sin(t*3+i*1.7);
+            int glow=Math.clamp((int)(120+110*Math.sin(t*2.2+i*2.1)),0,230), color=color(s,t,i/(double)FIREFLIES);
+            // A bright middle in a soft shine.
+            Fx.spot(x,y,z,size,Ui.alpha(color,glow));
+            Fx.spot(x,y,z,size*3.2f,Ui.alpha(color,glow/6));
         }
     }
     private static void trail(MatrixStack m,Vec3d cam,Vec3d at,double t,Settings s) {
@@ -96,13 +97,12 @@ final class Flair {
         while (!RIPPLES.isEmpty() && t-RIPPLES.peekFirst().at()>RIPPLE_LIFE) RIPPLES.removeFirst();
         for (var p:RIPPLES) {
             float left=fade(t-p.at(),RIPPLE_LIFE);
-            for (int k=0;k<2;k++) {
+            if (Fx.seen(p.pos().x,p.pos().y,p.pos().z,2)) for (int k=0;k<2;k++) {
                 double r=(1.7-k*.6)*(1-Math.pow(left,3))+.1;
-                for (int i=0;i<40;i++) {
-                    double a=2*Math.PI*i/40, b=2*Math.PI*(i+1)/40;
-                    int col=Ui.alpha(color(s,t,i/40.0),(int)((k==0 ? 220 : 110)*left));
-                    WorldFx.line(m,cam,p.pos().x+Math.cos(a)*r,p.pos().y+.04,p.pos().z+Math.sin(a)*r,
-                        p.pos().x+Math.cos(b)*r,p.pos().y+.04,p.pos().z+Math.sin(b)*r,col,col,2.5f,WorldFx.lines);
+                for (int i=0;i<Fx.CIRCLE;i+=2) {
+                    int col=Ui.alpha(color(s,t,i/(double)Fx.CIRCLE),(int)((k==0 ? 220 : 110)*left));
+                    WorldFx.line(m,cam,p.pos().x+Fx.COS[i]*r,p.pos().y+.04,p.pos().z+Fx.SIN[i]*r,
+                        p.pos().x+Fx.COS[i+2]*r,p.pos().y+.04,p.pos().z+Fx.SIN[i+2]*r,col,col,2.5f,WorldFx.lines);
                 }
             }
         }

@@ -3,7 +3,7 @@ buildscript {
     dependencies { classpath 'net.fabricmc:fabric-loom:1.14.10' }
 }
 apply plugin: 'fabric-loom'
-version = '0.18.1'
+version = '0.19.0'
 group = 'dev.foundation'
 repositories { mavenCentral() }
 dependencies {

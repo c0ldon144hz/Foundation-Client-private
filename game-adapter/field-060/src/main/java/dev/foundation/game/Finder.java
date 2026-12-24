@@ -152,6 +152,8 @@ final class Finder {
 
     static Kind classify(String id) {
         if (id.endsWith("shulker_box") || id.endsWith("_chest") || id.endsWith("_shelf") || id.equals("chest") || id.equals("barrel")) return Kind.Containers;
+        // Valuables kept as blocks are storage too.
+        if (id.equals("iron_block") || id.equals("gold_block") || id.equals("diamond_block") || id.equals("emerald_block") || id.equals("netherite_block")) return Kind.Containers;
         if (id.endsWith("_bed") || id.endsWith("_anvil")) return Kind.Workstations;
         if (id.endsWith("_sign") || id.endsWith("_banner") || id.endsWith("_head") || id.endsWith("_skull")) return Kind.Markers;
         if (id.endsWith("amethyst_bud") || id.equals("amethyst_cluster")) return Kind.Growth;
@@ -160,8 +162,10 @@ final class Finder {
             case "redstone_wire","redstone_block","redstone_lamp","comparator","repeater","lever","redstone_torch","redstone_wall_torch","target","daylight_detector","tripwire_hook" -> Kind.Redstone;
             case "amethyst_block","budding_amethyst" -> Kind.Geode;
             case "wheat","beetroots","carrots","potatoes","melon_stem","pumpkin_stem","nether_wart" -> Kind.Growth;
-            case "crafting_table","smithing_table","enchanting_table","brewing_stand","anvil","loom","stonecutter","grindstone","beacon" -> Kind.Workstations;
-            case "torch","wall_torch","lantern","soul_lantern","sea_lantern","end_rod","soul_torch" -> Kind.Lights;
+            case "crafting_table","smithing_table","enchanting_table","brewing_stand","anvil","loom","stonecutter","grindstone","beacon",
+                 "cartography_table","fletching_table","composter","cauldron","water_cauldron","lava_cauldron","lectern","respawn_anchor",
+                 "jukebox","note_block","conduit","scaffolding","chiseled_bookshelf" -> Kind.Workstations;
+            case "torch","wall_torch","lantern","soul_lantern","sea_lantern","end_rod","soul_torch","soul_wall_torch" -> Kind.Lights;
             default -> null;
         };
     }
@@ -351,6 +355,7 @@ final class Finder {
             var all=new ArrayList<Discovery>(baseCache);
             results.values().forEach(all::addAll);
             var nearest=all.stream()
+                .filter(d->d.crystal || s.baseBand==0 || Math.abs(d.pos.getY()-feet.getY())<=s.baseBand)
                 .filter(d->world.isChunkLoaded(d.pos) && eye.distanceTo(Vec3d.ofCenter(d.pos))<=(d.crystal?s.crystalRange:s.range))
                 .sorted(Comparator.comparingDouble(d->d.pos.getSquaredDistance(feet))).toList();
             if (s.mode==Mode.CHUNK) {

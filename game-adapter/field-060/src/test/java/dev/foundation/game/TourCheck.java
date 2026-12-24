@@ -43,6 +43,7 @@ public final class TourCheck implements ClientModInitializer {
 
     @Override public void onInitializeClient() {
         if (!Boolean.getBoolean("foundation.tour") || !Files.isRegularFile(Path.of("fixture.marker"))) return;
+        net.fabricmc.fabric.api.client.rendering.v1.world.WorldRenderEvents.END_MAIN.register(context->{ if (timing && frames<FRAME.length) FRAME[frames++]=System.nanoTime(); });
         ClientTickEvents.END_CLIENT_TICK.register(client->{
             c=client;
             try { tick(); }
@@ -61,7 +62,7 @@ public final class TourCheck implements ClientModInitializer {
         if (!ready) {
             if (!creating && c.currentScreen instanceof TitleScreen && c.getOverlay()==null) {
                 creating=true;
-                expect(settings.enabled().isEmpty(),"everything off at the title screen");
+                expect(settings.enabled().stream().allMatch(n->n.equals("Zoom") || n.equals("Freelook")),"only the hold keys on at the title screen: "+settings.enabled());
                 var data=DataConfiguration.SAFE_MODE;
                 var info=new LevelInfo("Tour",GameMode.CREATIVE,false,DEEP.isEmpty() ? Difficulty.PEACEFUL : Difficulty.NORMAL,true,new GameRules(data.enabledFeatures()),data);
                 c.createIntegratedServerLoader().createAndStart("Tour",info,DEEP.isEmpty() ? new GeneratorOptions(345L,false,false) : new GeneratorOptions(Long.parseLong(DEEP.split(":")[0]),true,false),
@@ -173,14 +174,372 @@ public final class TourCheck implements ClientModInitializer {
     private void script() {
         if (!DEEP.isEmpty()) { deep(); return; }
         if (Boolean.getBoolean("foundation.tour.gallery")) { gallery(); return; }
+        if (Boolean.getBoolean("foundation.tour.visuals")) { visuals(); return; }
         if (Boolean.getBoolean("foundation.tour.paths")) { paths(); digs(); return; }
         if (!Boolean.getBoolean("foundation.tour.builds")) menus();
         builds();
     }
+    // ---- the visual packs and what the other modules learned
+    private static final long[] FRAME=new long[200_000];
+    private boolean timing;
+    private int frames;
+    private static Object fx(Class<?> of,String name) throws Exception { var f=of.getDeclaredField(name); f.setAccessible(true); return f.get(null); }
+    /** How many of these moments were less than so many seconds ago. */
+    private static int recent(String times,double within) throws Exception {
+        int n=0;
+        double now=System.nanoTime()/1e9;
+        for (double at:(double[])fx(Fx.class,times)) if (now-at<within) n++;
+        return n;
+    }
+    private void drew(String what) throws Exception { expect(!(boolean)fx(FieldTools.class,"worldFxFailed"),what+" drew without errors"); }
+    private static void clear(ServerWorld w) {
+        var all=new ArrayList<net.minecraft.entity.Entity>();
+        for (var e:w.iterateEntities()) if (!(e instanceof net.minecraft.entity.player.PlayerEntity)) all.add(e);
+        all.forEach(net.minecraft.entity.Entity::discard);
+    }
+    private <E> E near(Class<E> kind) { for (var e:c.world.getEntities()) if (kind.isInstance(e) && e.isAlive()) return kind.cast(e); return null; }
+    private boolean zoomKey() { try { ((boolean[])fx(Shortcuts.class,"down"))[Shortcuts.ZOOM]=true; return true; } catch (Exception ex) { throw new IllegalStateException(ex); } }
+    private int side() { var at=Overlay.onScreen(c,c.player.getEyePos().add(Vec3d.fromPolar(0,-6).multiply(20)),960,600); return at==null ? 9999 : Math.abs(at[0]-480); }
+    private void stand(GameMode mode,long time) {
+        server((w,p)->{ clear(w); w.setTimeOfDay(time); p.changeGameMode(mode); p.setHealth(20); p.getHungerManager().setFoodLevel(20); p.getInventory().clear(); p.getInventory().setStack(0,new ItemStack(Items.NETHERITE_SWORD)); p.requestTeleport(home.getX()+.5,home.getY(),home.getZ()+.5); });
+        settings.allOff();
+        c.options.setPerspective(Perspective.FIRST_PERSON);
+        c.player.setYaw(0); c.player.setPitch(0);
+    }
+    private int zoomBefore, speedBefore;
+    private void visuals() {
+        if (wanted("look")) looks();
+        if (wanted("modules")) learned();
+        if (wanted("cost")) cost();
+        if (wanted("hold")) holdKeys();
+        if (wanted("huntsafe")) huntSafety();
+        if (wanted("freecam")) freecamUse();
+        if (wanted("leads")) leadWalk();
+        if (wanted("sweep")) sweep();
+        if (wanted("speed")) speeds();
+    }
+    private void leadWalk() {
+        step("lead setup",60,()->{ stand(GameMode.SURVIVAL,6000); });
+        step("lead start",5,()->{
+            settings.huntSafe=true; settings.huntMine=false; settings.huntLeads=true; settings.huntY=0;
+            FieldTools.leads.point(Waypoints.dimension(c),c.player.getX()-200,c.player.getZ(),50,"Test");
+            setOff=c.player.getEntityPos(); c.player.setYaw(0); FieldTools.hunt.start(c);
+        });
+        until("lead walked",400,()->c.player.getX()<setOff.x-20,()->{});
+        step("lead followed",2,()->{ expect(c.player.getX()<setOff.x-12,"Base Hunt headed for the lead: "+(c.player.getX()-setOff.x)+" · "+FieldTools.hunt.status()); FieldTools.hunt.stop("Stopped"); FieldTools.leads.clear(Waypoints.dimension(c)); settings.huntMine=true; });
+    }
+    // ---- every switch on its own: what a frame costs with it, and whether it stays on
+    private void sweepScene() {
+        stand(GameMode.SURVIVAL,18000);
+        server((w,p)->{
+            w.setBlockState(home.add(3,0,6),Blocks.CHEST.getDefaultState());
+            w.setBlockState(home.add(4,0,6),Blocks.SPAWNER.getDefaultState());
+            w.setBlockState(home.add(5,0,6),Blocks.DIAMOND_ORE.getDefaultState());
+            w.setBlockState(home.add(6,0,6),Blocks.AMETHYST_CLUSTER.getDefaultState());
+            for (int i=0;i<6;i++) { var z=new net.minecraft.entity.passive.PigEntity(net.minecraft.entity.EntityType.PIG,w); z.setAiDisabled(true); z.refreshPositionAndAngles(home.getX()-5.5+i*2,home.getY(),home.getZ()+10.5,0,0); w.spawnEntity(z); }
+            p.getInventory().setStack(1,new ItemStack(Items.DIAMOND_PICKAXE));
+            p.getInventory().setStack(2,new ItemStack(Items.COOKED_BEEF,16));
+        });
+    }
+    private void measure(String name,Runnable on) {
+        step("sweep set "+name,15,()->{ FieldTools.hunt.stop("Stopped"); FieldTools.navigator.stop("Stopped"); FieldTools.camera.stop(); settings.allOff(); c.player.setYaw(0); c.player.setPitch(8); c.player.requestTeleport(home.getX()+.5,home.getY(),home.getZ()+.5); });
+        step("sweep on "+name,30,()->on.run());
+        step("sweep time "+name,100,()->{ frames=0; timing=true; });
+        step("sweep read "+name,2,()->{
+            timing=false;
+            var each=new long[Math.max(1,frames-1)];
+            for (int i=1;i<frames;i++) each[i-1]=FRAME[i]-FRAME[i-1];
+            Arrays.sort(each);
+            var m=Modules.get(name);
+            System.out.printf(Locale.ROOT,"TOUR STATUS sweep %-18s median %6.2f ms  p99 %7.2f ms  worst %7.2f ms  frames %d  on=%s%n",name,each[each.length/2]/1e6,each[(int)(each.length*.99)]/1e6,each[each.length-1]/1e6,frames,m==null ? "-" : m.on().getAsBoolean());
+            drew("sweep "+name);
+        });
+    }
+    private void sweep() {
+        step("sweep scene",80,()->{ sweepScene(); c.options.getMaxFps().setValue(260); c.options.getEnableVsync().setValue(false); });
+        measure("baseline",()->{});
+        for (var m:Modules.ALL) if (m.switchable()) measure(m.name(),()->{
+            if (m.name().equals("Path Finder")) { settings.navSet=true; settings.navX=home.getX()+20; settings.navY=home.getY(); settings.navZ=home.getZ()+20; }
+            m.flip().run();
+        });
+        measure("baseline again",()->{});
+        step("sweep end",10,()->{ FieldTools.hunt.stop("Stopped"); FieldTools.navigator.stop("Stopped"); FieldTools.camera.stop(); settings.allOff(); settings.navSet=false; c.options.getMaxFps().setValue(60); });
+    }
+    // ---- how fast the modules that act on their own are
+    private int ticked, hits, lastHurt, took;
+    private net.minecraft.entity.mob.ZombieEntity dummy;
+    private void zombie(double dx,double dz) {
+        server((w,p)->{
+            var z=new net.minecraft.entity.mob.ZombieEntity(w);
+            z.setAiDisabled(true); z.setSilent(true);
+            z.getAttributeInstance(net.minecraft.entity.attribute.EntityAttributes.MAX_HEALTH).setBaseValue(1000); z.setHealth(1000);
+            z.equipStack(net.minecraft.entity.EquipmentSlot.HEAD,new ItemStack(Items.LEATHER_HELMET));
+            z.refreshPositionAndAngles(home.getX()+.5+dx,home.getY(),home.getZ()+.5+dz,180,0);
+            w.spawnEntity(z); dummy=z;
+        });
+    }
+    private void count(String name,int limit,BooleanSupplier done,Runnable each) {
+        until(name,limit,()->{ ticked++; each.run(); return done.getAsBoolean(); },()->ticked=0);
+    }
+    private void speeds() {
+        step("speed totem setup",40,()->{ stand(GameMode.SURVIVAL,6000); server((w,p)->p.getInventory().setStack(12,new ItemStack(Items.TOTEM_OF_UNDYING))); });
+        step("speed focus",1,()->System.out.println("TOUR STATUS speed window focused="+c.isWindowFocused()+" cursor locked="+c.mouse.isCursorLocked()));
+        count("speed totem",200,()->c.player.getOffHandStack().isOf(Items.TOTEM_OF_UNDYING),()->{ if (ticked==1) settings.autoTotem=true; });
+        step("speed totem read",2,()->expect(c.player.getOffHandStack().isOf(Items.TOTEM_OF_UNDYING),"Auto Totem filled the offhand in "+ticked+" ticks, mode "+settings.totemMode));
+        step("speed eat setup",40,()->{ stand(GameMode.SURVIVAL,6000); server((w,p)->{ p.getHungerManager().setFoodLevel(8); p.getInventory().setStack(3,new ItemStack(Items.COOKED_BEEF,8)); }); });
+        count("speed eat",300,()->c.player.getHungerManager().getFoodLevel()>8,()->{ if (ticked==1) settings.autoEat=true; });
+        step("speed eat read",2,()->expect(c.player.getHungerManager().getFoodLevel()>8,"Auto Eat finished a bite in "+ticked+" ticks (vanilla takes 32)"));
+        step("speed trigger setup",40,()->{ stand(GameMode.SURVIVAL,6000); zombie(0,2.6); });
+        step("speed trigger on",20,()->{ c.player.setYaw(0); c.player.setPitch(12); hits=0; lastHurt=0; settings.trigger=true; });
+        count("speed trigger",202,()->ticked>=200,()->{ int h=c.world.getEntityById(dummy.getId()) instanceof net.minecraft.entity.LivingEntity z ? z.hurtTime : 0; if (h>lastHurt) hits++; lastHurt=h; });
+        step("speed trigger read",2,()->{ System.out.println("TOUR STATUS speed trigger mode "+Settings.triggerModes[settings.triggerMode]); expect(hits>=8 && hits<=20,"TriggerBot hit "+hits+" times in 10 s with a sword (full cooldown allows about 16)"); settings.trigger=false; });
+        step("speed aim setup",40,()->{ stand(GameMode.SURVIVAL,6000); zombie(2,3); });
+        step("speed aim start",5,()->{ c.player.setYaw(0); c.player.setPitch(8); });
+        count("speed aim",100,()->Math.abs(net.minecraft.util.math.MathHelper.wrapDegrees(c.player.getYaw()+33.7f))<6,()->{ if (ticked==1) settings.aim=true; });
+        step("speed aim read",2,()->{ expect(Math.abs(net.minecraft.util.math.MathHelper.wrapDegrees(c.player.getYaw()+33.7f))<6,"AimAssist reached a target 34 degrees off in "+ticked+" ticks, yaw "+c.player.getYaw()+", mode "+Settings.aimModes[settings.aimMode]); settings.aim=false; });
+        step("speed crystal setup",40,()->{ stand(GameMode.SURVIVAL,6000); server((w,p)->{ p.getAbilities().invulnerable=true; p.sendAbilitiesUpdate(); w.setBlockState(home.add(0,0,3),Blocks.OBSIDIAN.getDefaultState()); p.getInventory().setStack(0,new ItemStack(Items.END_CRYSTAL,64)); }); zombie(0,5); });
+        step("speed crystal on",10,()->{ c.player.setYaw(0); c.player.setPitch(28); hits=0; lastHurt=0; settings.autoCrystal=true; });
+        count("speed crystal",102,()->ticked>=100,()->{ boolean there=false; for (var e:c.world.getEntities()) if (e instanceof net.minecraft.entity.decoration.EndCrystalEntity && e.isAlive()) there=true; if (there && lastHurt==0) hits++; lastHurt=there ? 1 : 0; });
+        step("speed crystal read",2,()->{ System.out.println("TOUR STATUS speed Auto Crystal mode "+settings.crystalMode+" hold-RMB="+settings.crystalHoldRmb+" placed "+hits+" crystals in 5 s, left "+c.player.getInventory().getStack(0).getCount()); settings.autoCrystal=false; server((w,p)->{ p.getAbilities().invulnerable=false; p.sendAbilitiesUpdate(); }); });
+    }
+    private float camYaw;
+    private BlockPos under;
+    private void press(net.minecraft.client.option.KeyBinding key,boolean down) {
+        key.setPressed(down);
+        if (down) net.minecraft.client.option.KeyBinding.onKeyPressed(net.minecraft.client.util.InputUtil.fromTranslationKey(key.getBoundKeyTranslationKey()));
+    }
+    private void freecamUse() {
+        step("freecam setup",40,()->{ stand(GameMode.CREATIVE,6000); c.player.setPitch(90); server((w,p)->{ p.getInventory().clear(); w.setBlockState(home.add(0,-1,0),Blocks.DIRT.getDefaultState()); }); });
+        step("freecam on",5,()->{ under=c.player.getBlockPos().down(); FieldTools.camera.toggle(c); c.player.changeLookDirection(900,-300); camYaw=FieldTools.camera.yaw(); });
+        step("freecam look",5,()->expect(FieldTools.camera.active() && c.player.getPitch()==90 && c.crosshairTarget instanceof net.minecraft.util.hit.BlockHitResult hit && hit.getBlockPos().equals(under),"the aim stays where the player looks"));
+        step("freecam dig",10,()->press(c.options.attackKey,true));
+        step("freecam dug",2,()->{ press(c.options.attackKey,false); expect(c.world.getBlockState(under).isAir(),"dug the block underfoot from FreeCam"); });
+        step("freecam food",40,()->{ FieldTools.camera.stop(); stand(GameMode.SURVIVAL,6000); server((w,p)->{ p.getHungerManager().setFoodLevel(10); p.getInventory().setStack(1,new ItemStack(Items.COOKED_BEEF,4)); w.setBlockState(under,Blocks.DIRT.getDefaultState()); }); });
+        step("freecam equip",10,()->{ FieldTools.camera.toggle(c); press(c.options.hotbarKeys[1],true); });
+        step("freecam eat",60,()->{ press(c.options.hotbarKeys[1],false); expect(c.player.getMainHandStack().isOf(Items.COOKED_BEEF),"switched item from FreeCam"); press(c.options.useKey,true); });
+        step("freecam fed",2,()->{ press(c.options.useKey,false); expect(c.player.getHungerManager().getFoodLevel()>10,"ate from FreeCam: "+c.player.getHungerManager().getFoodLevel()); });
+        step("freecam walk",5,()->{ setOff=c.player.getEntityPos(); settings.navSet=true; settings.navX=home.getX()+10; settings.navY=home.getY(); settings.navZ=home.getZ()+10; camYaw=FieldTools.camera.yaw(); FieldTools.navigator.start(c); press(c.options.forwardKey,true); });
+        step("freecam keys",20,()->press(c.options.forwardKey,false));
+        until("freecam arrives",600,()->!FieldTools.navigator.active(),()->{});
+        step("freecam arrived",2,()->{
+            expect(c.player.getEntityPos().distanceTo(setOff)>9,"the Path Finder walked the player while in FreeCam: "+FieldTools.navigator.status());
+            expect(FieldTools.camera.active() && FieldTools.camera.yaw()==camYaw,"and the view stayed where it was left");
+        });
+        step("freecam off",10,()->FieldTools.camera.stop());
+        step("freecam walk back",5,()->{ expect(c.player.input instanceof net.minecraft.client.input.KeyboardInput,"the keys are the player's again"); settings.navSet=false; });
+    }
+    // ---- Freelook and Zoom by their keys, then Base Hunt beside lava and shut in
+    private float lookYaw, lookView;
+    private void holdKeys() {
+        step("hold setup",30,()->{ stand(GameMode.CREATIVE,6000); settings.holdTools=false; settings.holdDefaults(); expect(settings.zoom && settings.freelook,"zoom and freelook start on"); });
+        step("freelook press",5,()->{ lookYaw=c.player.getYaw(); Shortcuts.forced=Shortcuts.FREELOOK; });
+        step("freelook held",5,()->{ expect(FieldTools.freeLook.controls(c.player) && c.options.getPerspective()==Perspective.THIRD_PERSON_BACK,"holding the key turns freelook on"); lookView=c.gameRenderer.getCamera().getYaw(); c.player.changeLookDirection(600,0); });
+        step("freelook turned",5,()->{
+            var view=c.gameRenderer.getCamera();
+            float turned=Math.abs(net.minecraft.util.math.MathHelper.wrapDegrees(view.getYaw()-lookView));
+            expect(turned>80 && turned<100,"the camera turned "+turned);
+            expect(c.player.getYaw()==lookYaw,"the player did not turn");
+            double far=view.getCameraPos().distanceTo(c.player.getEyePos());
+            expect(far>2 && far<4.5,"the camera sits behind, "+far+" away");
+        });
+        shot("60-freelook");
+        step("freelook release",5,()->Shortcuts.forced=-1);
+        step("freelook off",2,()->expect(!FieldTools.freeLook.controls(c.player) && c.options.getPerspective()==Perspective.FIRST_PERSON,"letting go puts the view back"));
+        step("zoom key",5,()->zoomBefore=side());
+        step("zoom press",20,()->Shortcuts.forced=Shortcuts.ZOOM);
+        step("zoom held",2,()->expect(side()>zoomBefore*2,"the zoom key brings things closer: "+zoomBefore+" to "+side()));
+        shot("61-zoom");
+        step("zoom release",20,()->Shortcuts.forced=-1);
+        step("zoom back",2,()->expect(side()<=zoomBefore+2,"and back again"));
+    }
+    private boolean burned;
+    private net.minecraft.util.math.Vec3d setOff;
+    private void huntSafety() {
+        step("hunt lava setup",60,()->{
+            stand(GameMode.SURVIVAL,6000);
+            server((w,p)->{
+                // A lake of lava across the way ahead, level with the floor.
+                for (int x=-8;x<=8;x++) for (int z=5;z<=9;z++) w.setBlockState(home.add(x,-1,z),Blocks.LAVA.getDefaultState());
+                p.getInventory().setStack(0,new ItemStack(Items.DIAMOND_PICKAXE));
+            });
+        });
+        step("hunt start",5,()->{ settings.huntSafe=true; settings.huntMine=false; settings.huntY=-59; burned=false; setOff=c.player.getEntityPos(); FieldTools.hunt.start(c); expect(FieldTools.hunt.active(),"hunt started: "+FieldTools.hunt.status()); });
+        until("hunt runs",400,()->{ burned|=c.player.isInLava() || c.player.getHealth()<20; return burned || c.player.getEntityPos().distanceTo(setOff)>40; },()->{});
+        step("hunt stayed safe",2,()->{ expect(!burned,"never touched lava"); expect(c.player.getEntityPos().distanceTo(setOff)>20,"got on its way: "+c.player.getEntityPos().distanceTo(setOff)+" · "+FieldTools.hunt.status()); });
+        shot("62-hunt-lava");
+        step("hunt trap",40,()->{
+            FieldTools.hunt.stop("Stopped");
+            var at=c.player.getBlockPos();
+            server((w,p)->{ for (int x=-2;x<=2;x++) for (int y=0;y<=3;y++) for (int z=-2;z<=2;z++) if (Math.abs(x)==2 || Math.abs(z)==2 || y==3) w.setBlockState(at.add(x,y,z),Blocks.BEDROCK.getDefaultState()); });
+        });
+        step("hunt trapped",5,()->{ FieldTools.hunt.start(c); expect(FieldTools.hunt.active(),"hunt started in the box"); });
+        until("hunt gives up",2400,()->!FieldTools.hunt.active(),()->{});
+        step("hunt gave up cleanly",2,()->{ expect(!FieldTools.hunt.active() && c.player.getHealth()==20,"stops instead of spinning: "+FieldTools.hunt.status()); settings.huntMine=true; });
+    }
+    private void looks() {
+        step("wings",45,()->{
+            stand(GameMode.CREATIVE,6000);
+            settings.wings=settings.shards=settings.footprints=true;
+            c.options.setPerspective(Perspective.THIRD_PERSON_BACK);
+            c.player.setPitch(18);
+            c.options.forwardKey.setPressed(true);
+        });
+        shot("40-wings");
+        step("wings done",2,()->{ c.options.forwardKey.setPressed(false); expect(recent("PRINTAT",5)>=4,"footprints left while walking: "+recent("PRINTAT",5)); drew("wings, shards and footprints"); });
+        for (int k=0;k<Settings.KILLS.length;k++) {
+            int style=k;
+            step("cow "+style,25,()->{ stand(GameMode.CREATIVE,6000); settings.hitFx=true; settings.killStyle=style; c.player.setPitch(20);
+                if (style==0) expect(Fx.budget>.95f || c.getCurrentFps()<50,String.format(Locale.ROOT,"effects are whole again soon after joining: %.2f at %d FPS",Fx.budget,c.getCurrentFps()));
+                server((w,p)->{ var cow=new net.minecraft.entity.passive.CowEntity(net.minecraft.entity.EntityType.COW,w); cow.setAiDisabled(true); cow.refreshPositionAndAngles(home.getX()+.5,home.getY(),home.getZ()+3,0,0); w.spawnEntity(cow); }); });
+            step("hit "+style,4,()->{ var cow=near(net.minecraft.entity.passive.CowEntity.class); expect(cow!=null,"a cow is there"); c.interactionManager.attackEntity(c.player,cow); expect(Fx.alive()>=8,"sparks fly from the hit: "+Fx.alive()); });
+            if (style==0) shot("41-hit");
+            step("hit check "+style,18,()->{ expect(recent("NAT",1)==1,"one damage number: "+recent("NAT",1)); });
+            step("kill "+style,5,()->{ var cow=near(net.minecraft.entity.passive.CowEntity.class); if (cow!=null) c.interactionManager.attackEntity(c.player,cow); });
+            shot("42-kill-"+Settings.KILLS[style]);
+            step("kill check "+style,2,()->{ boolean seen=false; var at=(double[])fx(Fx.class,"MAT"); var kind=(int[])fx(Fx.class,"MKIND"); for (int i=0;i<at.length;i++) seen|=System.nanoTime()/1e9-at[i]<1.5 && kind[i]==style+1; expect(seen,"kill effect "+Settings.KILLS[style]); });
+        }
+        step("pop",20,()->{ stand(GameMode.CREATIVE,6000); settings.hitFx=true; c.options.setPerspective(Perspective.THIRD_PERSON_BACK); });
+        step("popped",4,()->server((w,p)->w.sendEntityStatus(p,net.minecraft.entity.EntityStatuses.USE_TOTEM_OF_UNDYING)));
+        shot("43-totem");
+        step("pop check",2,()->{ expect(recent("MAT",1.5)>=1 && Fx.alive()>20,"totem burst from the server's packet: "+Fx.alive()+" shards"); drew("hit effects"); });
+        step("crystal",30,()->{ stand(GameMode.CREATIVE,6000); settings.crystalFx=true; settings.crystalSize=150; settings.crystalSpin=50; c.player.setPitch(5);
+            server((w,p)->{ for (int x=-2;x<=2;x+=4) { var e=new net.minecraft.entity.decoration.EndCrystalEntity(w,home.getX()+.5+x,home.getY(),home.getZ()+6.5); e.setShowBottom(false); w.spawnEntity(e); } }); });
+        shot("44-crystals");
+        step("crystal check",2,()->{
+            var e=near(net.minecraft.entity.decoration.EndCrystalEntity.class);
+            expect((int)fx(Fx.class,"crystals")==2 && Fx.crystalScale()==1.5f,"both crystals get their loops");
+            float age=c.getEntityRenderDispatcher().getAndUpdateRenderState(e,1f).age;
+            expect(Math.abs(age-(e.endCrystalAge+1)*.5f)<.01f,"crystals turn at half speed: "+age+" of "+(e.endCrystalAge+1));
+            settings.crystalFx=false;
+            float plain=c.getEntityRenderDispatcher().getAndUpdateRenderState(e,1f).age;
+            expect(Math.abs(plain-(e.endCrystalAge+1))<.01f,"and as usual when it is off");
+            drew("crystals");
+        });
+        for (int k=1;k<Fx.WEATHER.length;k++) {
+            int kind=k;
+            step("weather "+kind,25,()->{ stand(GameMode.CREATIVE,kind==1 ? 6000 : 18000); settings.ambience=true; settings.weather=kind; settings.weatherAmount=100; settings.aurora=kind!=1; settings.skyTint=kind==1; settings.skyStrength=60; c.player.setYaw(180); c.player.setPitch(-22); });
+            shot("45-"+Fx.WEATHER[kind]);
+        }
+        step("weather check",2,()->drew("weather, aurora and sky tint"));
+        step("highlight",30,()->{ stand(GameMode.CREATIVE,6000); settings.blockGlide=settings.crosshair=true; settings.crossStyle=0; c.player.setPitch(55); });
+        shot("46-highlight");
+        step("highlight check",2,()->{ expect(Fx.highlighting() && (float)fx(Fx.class,"shown")>.9f,"the block in view is highlighted"); settings.crossStyle=2; });
+        shot("46-crosshair-circle");
+        step("zoom before",10,()->{ stand(GameMode.CREATIVE,6000); settings.zoom=true; });
+        step("zoom measure",1,()->{ zoomBefore=side(); expect(!FieldTools.scrolled(c.getWindow().getHandle(),1) && Fx.steady()==1,"the wheel is free while not zooming"); });
+        until("zoom in",60,()->zoomKey() && Fx.steady()<.27,this::zoomKey);
+        step("zoomed",1,()->{ zoomKey(); int now=side(); expect(now>zoomBefore*3,"zoom brings things closer: "+zoomBefore+" to "+now+" pixels from the middle"); expect(FieldTools.scrolled(c.getWindow().getHandle(),1) && (float)fx(Fx.class,"wheel")>1,"the wheel zooms further"); });
+        until("zoom out",60,()->Fx.steady()==1,()->{});
+        step("zoom over",2,()->expect(side()<=zoomBefore+2 && (float)fx(Fx.class,"wheel")==1,"and back when the key is released"));
+        step("low health",20,()->{ stand(GameMode.SURVIVAL,6000); settings.pulse=true; server((w,p)->p.setHealth(3)); });
+        shot("47-low-health");
+        step("glide up",12,()->{ stand(GameMode.SURVIVAL,6000); settings.elytraFx=true;
+            server((w,p)->{ p.equipStack(net.minecraft.entity.EquipmentSlot.CHEST,new ItemStack(Items.ELYTRA)); p.getInventory().setStack(3,new ItemStack(Items.FIREWORK_ROCKET,16)); p.requestTeleport(home.getX()+.5,home.getY()+70,home.getZ()+.5); }); });
+        step("glide",24,()->{ c.player.startGliding(); c.player.networkHandler.sendPacket(new net.minecraft.network.packet.c2s.play.ClientCommandC2SPacket(c.player,net.minecraft.network.packet.c2s.play.ClientCommandC2SPacket.Mode.START_FALL_FLYING)); c.player.setPitch(48); });
+        shot("48-elytra-first-person");
+        step("glide check",6,()->{
+            expect(c.player.isGliding() && (int)fx(Fx.class,"tips")>5,"wingtip trails while gliding: "+fx(Fx.class,"tips"));
+            expect(Fx.height>0 && Fx.height<75 && Fx.rockets==16 && Fx.land!=null,"flight HUD and landing mark: height "+Fx.height+", rockets "+Fx.rockets+", land "+Fx.land);
+            c.options.setPerspective(Perspective.THIRD_PERSON_BACK); c.player.setPitch(5);
+        });
+        shot("48-elytra-behind");
+        step("glide end",30,()->{ drew("elytra effects"); stand(GameMode.CREATIVE,6000); });
+    }
+    private void learned() {
+        step("esp",10,()->{ stand(GameMode.CREATIVE,6000); settings.espBlocks.clear(); settings.espBlocks.add("minecraft:emerald_ore"); settings.blockEsp=true; settings.espFill=true; });
+        until("esp swept",300,()->esp.marks.isEmpty(),()->{});
+        until("esp new ore",40,()->esp.marks.size()==2,()->server((w,p)->{ w.setBlockState(home.add(1,1,5),Blocks.EMERALD_ORE.getDefaultState()); w.setBlockState(home.add(2,1,5),Blocks.EMERALD_ORE.getDefaultState()); }));
+        shot("50-esp");
+        until("esp ore gone",40,()->esp.marks.size()==1,()->server((w,p)->w.setBlockState(home.add(1,1,5),Blocks.AIR.getDefaultState())));
+        step("esp check",15,()->{ expect(esp.marks.size()==1,"Block ESP follows placed and mined ores within two seconds"); server((w,p)->w.setBlockState(home.add(2,1,5),Blocks.AIR.getDefaultState())); });
+        step("cam",10,()->{ stand(GameMode.CREATIVE,6000); settings.speed=12; speedBefore=settings.speed; camera.toggle(c); });
+        step("cam check",5,()->{ expect(camera.active() && FieldTools.scrolled(c.getWindow().getHandle(),1) && settings.speed>speedBefore,"the wheel changes FreeCam's speed: "+settings.speed); camera.stop(); });
+        step("tool",25,()->{ stand(GameMode.SURVIVAL,6000); server((w,p)->{
+            var ench=w.getRegistryManager().getOrThrow(RegistryKeys.ENCHANTMENT);
+            var quick=new ItemStack(Items.NETHERITE_PICKAXE); quick.addEnchantment(ench.getOrThrow(net.minecraft.enchantment.Enchantments.EFFICIENCY),5);
+            var rich=new ItemStack(Items.IRON_PICKAXE); rich.addEnchantment(ench.getOrThrow(net.minecraft.enchantment.Enchantments.FORTUNE),3);
+            p.getInventory().setStack(3,quick); p.getInventory().setStack(5,rich);
+            w.setBlockState(home.add(0,1,2),Blocks.DEEPSLATE_DIAMOND_ORE.getDefaultState());
+        }); });
+        step("tool ore",4,()->{ settings.autoTool=true; settings.toolPrefer=1; c.player.getInventory().setSelectedSlot(0); AutoEat.press(c.options.attackKey,true); });
+        step("tool ore check",20,()->{ expect(c.player.getInventory().getSelectedSlot()==5,"Fortune for a diamond ore: slot "+c.player.getInventory().getSelectedSlot()); AutoEat.press(c.options.attackKey,false); server((w,p)->w.setBlockState(home.add(0,1,2),Blocks.OBSIDIAN.getDefaultState())); });
+        step("tool rock",4,()->AutoEat.press(c.options.attackKey,true));
+        step("tool rock check",20,()->{ expect(c.player.getInventory().getSelectedSlot()==3,"Efficiency for plain obsidian: slot "+c.player.getInventory().getSelectedSlot()); AutoEat.press(c.options.attackKey,false); server((w,p)->w.setBlockState(home.add(0,1,2),Blocks.AIR.getDefaultState())); });
+        step("rescue",15,()->{ stand(GameMode.SURVIVAL,6000); server((w,p)->p.getInventory().setStack(4,new ItemStack(Items.GOLDEN_APPLE,3))); });
+        until("rescue start",60,()->eater.active(),()->{ settings.autoEat=settings.eatRescue=true; settings.eatRescueAt=8; server((w,p)->p.setHealth(5)); });
+        until("rescue eat",120,()->!eater.active(),()->{});
+        step("rescue check",10,()->expect(c.player.getInventory().getStack(4).getCount()==2 && c.player.getAbsorptionAmount()>0,"one golden apple eaten on a full stomach: "+c.player.getInventory().getStack(4)));
+        step("find",5,()->{ stand(GameMode.CREATIVE,6000); settings.bases=settings.waypoints=settings.findSave=settings.findAlerts=true; settings.threshold=4; server((w,p)->{
+            int i=0;
+            for (var b:List.of(Blocks.CHEST,Blocks.FURNACE,Blocks.BARREL,Blocks.CRAFTING_TABLE,Blocks.HOPPER,Blocks.BREWING_STAND,Blocks.CHEST,Blocks.BLAST_FURNACE,Blocks.ENCHANTING_TABLE,Blocks.ANVIL)) w.setBlockState(home.add(-3+2*(i%4),0,8+2*(i++/4)),b.getDefaultState());
+        }); });
+        until("find saved",600,()->waypoints.points().stream().anyMatch(p->p.name.startsWith("Base ")),()->{});
+        step("find check",60,()->{});
+        shot("51-find");
+        step("find once",5,()->{ long n=waypoints.points().stream().filter(p->p.name.startsWith("Base ")).count(); expect(n==1,"a new base is saved as one waypoint: "+n); });
+        step("death",20,()->{ stand(GameMode.SURVIVAL,6000); settings.waypoints=settings.wayDeath=true; server((w,p)->p.damage(w,w.getDamageSources().genericKill(),1000)); });
+        step("death check",20,()->{ expect(waypoints.points().stream().filter(p->p.name.equals(Waypoints.DEATH)).count()==1,"the place of death is saved"); c.player.requestRespawn(); c.setScreen(null); });
+        step("modules over",20,()->{ drew("everything here"); while (!waypoints.points().isEmpty()) waypoints.remove(waypoints.points().getFirst()); stand(GameMode.CREATIVE,6000); });
+    }
+    private static final List<String> PACKS=List.of("none","everything","Flair","Elytra and Hit FX","Crystal FX","weather","aurora","sky tint","Block Highlight","Crosshair and Low Health","everything + list");
+    private void pack(int which) {
+        settings.allOff();
+        settings.fxGuard=0; settings.fxQuality=2; settings.notifyModules=false;
+        boolean all=which==1 || which==10;
+        Hud.spot(Hud.MODULES).visible=which==10;
+        if (all || which==2) settings.wings=settings.shards=settings.footprints=settings.trail=settings.halo=settings.ripples=settings.fireflies=true;
+        if (all || which==3) settings.elytraFx=settings.hitFx=true;
+        if (all || which==4) { settings.crystalFx=true; settings.crystalSize=100; settings.crystalSpin=100; }
+        settings.aurora=all || which==6; settings.skyTint=all || which==7; settings.weather=all || which==5 ? 2 : 0; settings.weatherAmount=100;
+        settings.ambience=all || which>=5 && which<=7;
+        if (all || which==8) settings.blockGlide=true;
+        if (all || which==9) { settings.crosshair=settings.pulse=true; }
+        settings.zoom=all;
+    }
+    /** Every effect at once against none, taking turns so whatever else the computer does hits both alike, then each alone. */
+    private void cost() {
+        var ms=new double[PACKS.size()][3];
+        var own=new double[PACKS.size()];
+        step("cost scene",40,()->{
+            stand(GameMode.CREATIVE,18000);
+            settings.waypoints=false;
+            // The list of what is on grows with every module. That is the HUD, not an effect.
+            Hud.spot(Hud.MODULES).visible=false;
+            c.options.getMaxFps().setValue(260); c.options.getEnableVsync().setValue(false);
+            server((w,p)->{ for (int i=0;i<8;i++) { var e=new net.minecraft.entity.decoration.EndCrystalEntity(w,home.getX()-6.5+i*2,home.getY(),home.getZ()+8.5); e.setShowBottom(false); w.spawnEntity(e); } });
+        });
+        var turns=new ArrayList<int[]>();
+        for (int round=0;round<3;round++) for (int k=0;k<PACKS.size();k++) turns.add(new int[]{k,round});
+        for (var turn:turns) {
+            int k=turn[0], r=turn[1];
+            step("cost set",14,()->{ pack(k); c.options.setPerspective(Perspective.THIRD_PERSON_BACK); c.player.setYaw(0); c.player.setPitch(4); });
+            step("cost run",26,()->{ if (settings.hitFx) { Fx.popped(c.player); Fx.popped(c.player); } frames=0; timing=true; });
+            step("cost read",1,()->{
+                timing=false;
+                var each=new long[frames-1];
+                for (int i=1;i<frames;i++) each[i-1]=FRAME[i]-FRAME[i-1];
+                Arrays.sort(each);
+                ms[k][r]=each[each.length/2]/1e6;
+                own[k]=Fx.cost/1000;
+            });
+            if (r==0 && k==1) shot("49-everything");
+        }
+        step("cost result",2,()->{
+            for (var each:ms) Arrays.sort(each);
+            for (int k=0;k<PACKS.size();k++) System.out.printf(Locale.ROOT,"TOUR STATUS cost %-26s frame %.2f ms (%.2f to %.2f), world effects %.3f ms%n",PACKS.get(k),ms[k][1],ms[k][0],ms[k][2],own[k]);
+            double off=ms[0][1], full=ms[1][1];
+            expect(own[1]<1 && full-off<1.5,String.format(Locale.ROOT,"every effect at once: %.2f ms a frame (%.0f FPS) against %.2f ms (%.0f FPS) with none, effects themselves %.2f ms",full,1000/full,off,1000/off,own[1]));
+            drew("everything at once");
+            settings.allOff();
+            Hud.spot(Hud.MODULES).visible=true;
+            settings.notifyModules=true;
+            c.options.getMaxFps().setValue(60);
+        });
+    }
     private void menus() {
         // Launch and menu.
         step("launch",1,()->{
-            expect(settings.enabled().isEmpty() && c.currentScreen==null,"launch: modules off, menu closed");
+            expect(settings.enabled().stream().allMatch(n->n.equals("Zoom") || n.equals("Freelook")) && c.currentScreen==null,"launch: only the hold keys on, menu closed: "+settings.enabled());
             expect(settings.menuOpen.isEmpty(),"launch: everything in the menu closed");
         });
         shot("00-launch-hud");

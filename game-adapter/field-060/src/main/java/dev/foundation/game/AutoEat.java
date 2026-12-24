@@ -20,7 +20,7 @@ final class AutoEat {
     /** Hotbar slot eaten from, the one held before, and the inventory slot the food came out of, or -1. */
     private int slot=-1, home=-1, from=-1;
     private int ticks, wait, fails, before;
-    private boolean started;
+    private boolean started, rescue, warned;
     private String status="";
 
     boolean active() { return slot>=0; }
@@ -56,6 +56,12 @@ final class AutoEat {
         return food<=s.eatAt || s.eatHurt && food<18 && health<=most*.7f;
     }
 
+    /** Low enough for a golden apple, and not healing from one already. */
+    static boolean rescue(float health,boolean healing,Settings s) { return s.eatRescue && health>0 && health<=s.eatRescueAt && !healing; }
+    private static int golden(ClientPlayerEntity p) {
+        for (int i=0;i<36;i++) if (p.getInventory().getStack(i).isOf(Items.GOLDEN_APPLE)) return i;
+        return -1;
+    }
     /** True while eating, when everything else has to wait. {@code blocked}: something is going on that can't be interrupted. */
     boolean tick(MinecraftClient c,Settings s,boolean blocked) {
         if (wait>0) wait--;
@@ -67,9 +73,20 @@ final class AutoEat {
         var p=c.player;
         if (!s.autoEat || wait>0 || blocked || p==null || c.interactionManager==null || !p.isAlive() || p.isCreative() || p.isSpectator() ||
             c.currentScreen!=null || c.isPaused() || p.isUsingItem() || c.options.useKey.isPressed() || !p.isOnGround() && !p.isTouchingWater() && !p.hasVehicle()) return false;
-        if (!hungry(p.getHungerManager().getFoodLevel(),p.getHealth(),p.getMaxHealth(),s) || !p.canConsume(false)) return false;
-        int food=pick(p,s);
-        if (food<0) { status="No food carried"; wait=40; return false; }
+        int food=rescue(p.getHealth(),p.hasStatusEffect(net.minecraft.entity.effect.StatusEffects.REGENERATION),s) ? golden(p) : -1;
+        rescue=food>=0;
+        if (!rescue) {
+            if (!hungry(p.getHungerManager().getFoodLevel(),p.getHealth(),p.getMaxHealth(),s) || !p.canConsume(false)) return false;
+            food=pick(p,s);
+            if (food<0) {
+                status="No food carried";
+                wait=40;
+                if (s.eatWarn && !warned) Notifications.post(Notifications.Kind.WARNING,"Auto Eat","Hungry, and no food left that is safe to eat");
+                warned=true;
+                return false;
+            }
+        }
+        warned=false;
         owner=p;
         home=p.getInventory().getSelectedSlot();
         ticks=0;
@@ -98,7 +115,7 @@ final class AutoEat {
             return;
         }
         if (owner.isUsingItem()) { press(c.options.useKey,true); return; }
-        boolean fed=owner.getHungerManager().getFoodLevel()>before;
+        boolean fed=owner.getHungerManager().getFoodLevel()>before || rescue;
         fails=fed ? 0 : fails+1;
         end(c);
         // The hunger bar follows a moment after the last bite.
@@ -122,5 +139,6 @@ final class AutoEat {
         slot=home=from=-1;
         owner=null;
         fails=wait=0;
+        warned=false;
     }
 }

@@ -72,6 +72,20 @@ final class Navigator {
 
     boolean active() { return owner!=null; }
     String status() { return flight!=null ? flight.status() : status; }
+    /** Where the flight means to set down, or null when not flying. */
+    Vec3d touchdown() { return flying() ? flight.touchdown() : null; }
+    private int paceTicks;
+    private double paceLeft=-1, pace;
+    /** Blocks nearer per second, smoothed, measured once a second. */
+    private void pace() {
+        if (place==null || ++paceTicks%20!=0) return;
+        double now=Math.hypot(place.getX()+.5-owner.getX(),place.getZ()+.5-owner.getZ());
+        if (paceLeft>=0) { double step=Math.max(0,paceLeft-now); pace=pace==0 ? step : pace*.7+step*.3; }
+        paceLeft=now;
+    }
+    /** Time left at the present pace, for after the status. Empty while there is none to tell. */
+    String eta() { return active() ? eta(paceLeft,pace) : ""; }
+    static String eta(double left,double pace) { return left<4 || pace<.5 ? "" : " · "+AutoBuild.clock((int)Math.min(359_999,Math.ceil(left/pace))); }
     /** In the air on an elytra, steering with the view: nothing else may take the hands or the view now. */
     boolean flying() { return active() && flight!=null && flight.airborne(); }
     /** The movement keys during a flight. */
@@ -91,7 +105,7 @@ final class Navigator {
         if (!s.navSet) { status="Choose a destination first"; return; }
         if (c.player==null || c.world==null || !c.player.isAlive()) return;
         FieldTools.digger.pause("Paused for the Path Finder");
-        if (FieldTools.builder.running() || FieldTools.camera.active() || c.player.hasVehicle() || c.player.isSpectator()) {
+        if (FieldTools.builder.running() || c.player.hasVehicle() || c.player.isSpectator()) {
             status="Finish building, FreeCam or riding first";
             return;
         }
@@ -114,7 +128,9 @@ final class Navigator {
         outcome=Outcome.NONE;
         mined=mineTicks=0;
         banned.clear();
-        fails=placed=0;
+        fails=placed=paceTicks=0;
+        paceLeft=-1;
+        pace=0;
         homeSlot=owner.getInventory().getSelectedSlot();
         budget=host!=null ? 15_000 : FIRST_BUDGET;
         flight=null;
@@ -128,7 +144,7 @@ final class Navigator {
         // Stopped on the ground after a flight: the chestplate goes back on. In the air the elytra stays, of course.
         for (var f:new Elytra[]{flight,parked}) if (f!=null) f.restore(MinecraftClient.getInstance());
         flight=parked=null;
-        if (owner!=null && keys!=null && owner.input==keys) owner.input=original;
+        if (owner!=null && keys!=null && owner.input==keys) owner.input=FieldTools.camera.give(original);
         if (owner!=null && sprint) owner.setSprinting(false);
         if (owner!=null && homeSlot>=0) owner.getInventory().setSelectedSlot(homeSlot);
         homeSlot=-1;
@@ -292,11 +308,15 @@ final class Navigator {
         float hard=s.getHardness(world,BlockPos.ORIGIN);
         if (hard<0) return Double.POSITIVE_INFINITY;
         var tool=owner.getInventory().getStack(slot);
-        return Math.ceil(hard*(!s.isToolRequired() || tool.isSuitableFor(s) ? 30 : 100)/tool.getMiningSpeedMultiplier(s));
+        double speed=speed(tool.getMiningSpeedMultiplier(s),ToolCare.level(tool,net.minecraft.enchantment.Enchantments.EFFICIENCY));
+        if (net.minecraft.entity.effect.StatusEffectUtil.hasHaste(owner)) speed*=1+.2*(net.minecraft.entity.effect.StatusEffectUtil.getHasteAmplifier(owner)+1);
+        return Math.ceil(hard*(!s.isToolRequired() || tool.isSuitableFor(s) ? 30 : 100)/speed);
     }
+    /** Efficiency only helps a tool that is made for the block. */
+    static double speed(double base,int efficiency) { return base>1 && efficiency>0 ? base+efficiency*efficiency+1 : base; }
     /** Nearly broken tools are spared. */
     private static boolean usable(ItemStack s) { return usable(s,ToolCare.least()); }
-    private static boolean usable(ItemStack s,int least) { return ToolCare.left(s)>least; }
+    static boolean usable(ItemStack s,int least) { return ToolCare.left(s)>least; }
     static int bestTool(ClientPlayerEntity owner,ClientWorld world,BlockState s,int slots) { return bestTool(owner,world,s,slots,ToolCare.least()); }
     /** The slot with the quickest tool that has more than {@code least} uses left. The held one wins a tie. */
     static int bestTool(ClientPlayerEntity owner,ClientWorld world,BlockState s,int slots,int least) {
@@ -388,15 +408,16 @@ final class Navigator {
         if (!active()) return;
         mining=false;
         if (c.player!=owner || c.world!=world || !owner.isAlive()) { stop("Stopped"); return; }
-        if (host==null && FieldTools.builder.running() || FieldTools.camera.active() || owner.hasVehicle()) { stop("Stopped"); return; }
+        if (host==null && FieldTools.builder.running() || owner.hasVehicle()) { stop("Stopped"); return; }
         if (keys!=null && owner.input!=keys) { stop("Stopped"); return; }
         var k=c.options;
-        if (c.currentScreen==null && (k.forwardKey.isPressed() || k.backKey.isPressed() || k.leftKey.isPressed() || k.rightKey.isPressed())) {
+        if (c.currentScreen==null && !FieldTools.camera.active() && (k.forwardKey.isPressed() || k.backKey.isPressed() || k.leftKey.isPressed() || k.rightKey.isPressed())) {
             finish(Outcome.TOOK_OVER,"You took over");
             return;
         }
+        if (host==null) pace();
         if (keys==null) {
-            original=owner.input;
+            original=FieldTools.camera.own(owner.input);
             keys=new Input() {
                 @Override public void tick() {
                     float scale=forward!=0 && left!=0 ? .70710677f : 1;

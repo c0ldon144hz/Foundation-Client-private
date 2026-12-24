@@ -38,6 +38,13 @@ abstract class CameraHook {
     @Inject(method="update",at=@At("RETURN"))
     private void foundation$view(World level,Entity entity,boolean external,boolean inverse,float delta,CallbackInfo info) {
         var camera=FieldTools.camera;
+        var look=FieldTools.freeLook;
+        if (look.controls(entity)) {
+            setRotation(look.yaw(),look.pitch());
+            var from=look.position(level,delta);
+            setPos(from.x,from.y,from.z);
+            return;
+        }
         if (!camera.controls(entity)) {
             double bob=FieldTools.cameraBob();
             if (bob!=0 && entity==MinecraftClient.getInstance().player) {
@@ -59,6 +66,9 @@ abstract class MouseHook {
     private void foundation$look(double dx,double dy,CallbackInfo info) {
         if (FieldTools.camera.controls(this)) {
             FieldTools.camera.rotate(dx,dy);
+            info.cancel();
+        } else if (FieldTools.freeLook.controls(this)) {
+            FieldTools.freeLook.rotate(dx,dy);
             info.cancel();
         }
     }
@@ -84,13 +94,9 @@ abstract class InteractionHook {
     private void foundation$combatUse(CallbackInfo info) {
         if (FieldTools.combatUsesRightClick()) info.cancel();
     }
-    @Inject(method={"doItemUse","doItemPick","handleBlockBreaking"},at=@At("HEAD"),cancellable=true)
-    private void foundation$blockInteraction(CallbackInfo info) {
-        if (FieldTools.camera.active()) info.cancel();
-    }
     @Inject(method="doAttack",at=@At("HEAD"),cancellable=true)
     private void foundation$blockAttack(CallbackInfoReturnable<Boolean> info) {
-        if (FieldTools.camera.active() || FieldTools.manualStrike()) info.setReturnValue(false);
+        if (FieldTools.manualStrike()) info.setReturnValue(false);
     }
 }
 
@@ -103,6 +109,42 @@ abstract class HandHook {
     @Inject(method="renderHand",at=@At("HEAD"),cancellable=true)
     private void foundation$hand(CallbackInfo info) {
         if (FieldTools.camera.active()) info.cancel();
+    }
+    /** Only the view of the world, not the one the hand is drawn with. */
+    @Inject(method="getFov",at=@At("RETURN"),cancellable=true)
+    private void foundation$zoom(Camera camera,float delta,boolean world,CallbackInfoReturnable<Float> info) {
+        if (world) info.setReturnValue(FieldTools.zoom(info.getReturnValueF()));
+    }
+}
+
+@Mixin(net.minecraft.client.Mouse.class)
+abstract class WheelHook {
+    @Shadow private double cursorDeltaX;
+    @Shadow private double cursorDeltaY;
+    @Inject(method="updateMouse",at=@At("HEAD"))
+    private void foundation$steady(double time,CallbackInfo info) {
+        double k=FieldTools.steady();
+        if (k!=1) { cursorDeltaX*=k; cursorDeltaY*=k; }
+    }
+    @Inject(method="onMouseScroll",at=@At("HEAD"),cancellable=true)
+    private void foundation$wheel(long window,double sideways,double amount,CallbackInfo info) {
+        if (FieldTools.scrolled(window,amount)) info.cancel();
+    }
+}
+
+@Mixin(net.minecraft.client.render.entity.EndCrystalEntityRenderer.class)
+abstract class CrystalHook {
+    private static final String RENDER="render(Lnet/minecraft/client/render/entity/state/EndCrystalEntityRenderState;Lnet/minecraft/client/util/math/MatrixStack;Lnet/minecraft/client/render/command/OrderedRenderCommandQueue;Lnet/minecraft/client/render/state/CameraRenderState;)V";
+    private static final String SCALE="Lnet/minecraft/client/util/math/MatrixStack;scale(FFF)V";
+    @ModifyArg(method=RENDER,at=@At(value="INVOKE",target=SCALE),index=0)
+    private float foundation$wide(float k) { return k*FieldTools.crystalScale(); }
+    @ModifyArg(method=RENDER,at=@At(value="INVOKE",target=SCALE),index=1)
+    private float foundation$tall(float k) { return k*FieldTools.crystalScale(); }
+    @ModifyArg(method=RENDER,at=@At(value="INVOKE",target=SCALE),index=2)
+    private float foundation$deep(float k) { return k*FieldTools.crystalScale(); }
+    @Inject(method="updateRenderState(Lnet/minecraft/entity/decoration/EndCrystalEntity;Lnet/minecraft/client/render/entity/state/EndCrystalEntityRenderState;F)V",at=@At("TAIL"))
+    private void foundation$turn(net.minecraft.entity.decoration.EndCrystalEntity crystal,net.minecraft.client.render.entity.state.EndCrystalEntityRenderState state,float delta,CallbackInfo info) {
+        state.age*=FieldTools.crystalTurn();
     }
 }
 
@@ -125,10 +167,20 @@ abstract class SoundHook {
         var c=MinecraftClient.getInstance();
         if (packet.getStatus()==net.minecraft.entity.EntityStatuses.USE_TOTEM_OF_UNDYING &&
             c.world!=null && c.player!=null && packet.getEntity(c.world)==c.player) FieldTools.totemUsed(c);
+        if (packet.getStatus()==net.minecraft.entity.EntityStatuses.USE_TOTEM_OF_UNDYING && c.world!=null && packet.getEntity(c.world)!=null)
+            FieldTools.totemSeen(packet.getEntity(c.world));
     }
     /** At TAIL the handler has already moved itself to the main thread, so the world is safe to read. */
     @Inject(method="onPlaySound",at=@At("TAIL"))
     private void foundation$sound(PlaySoundS2CPacket packet,CallbackInfo info) {
         FieldTools.sound(packet.getSound().value().id(),packet.getX(),packet.getY(),packet.getZ());
+    }
+    @Inject(method="onEntitySpawn",at=@At("TAIL"))
+    private void foundation$spawned(net.minecraft.network.packet.s2c.play.EntitySpawnS2CPacket packet,CallbackInfo info) {
+        FieldTools.spawned(packet);
+    }
+    @Inject(method="onWorldEvent",at=@At("TAIL"))
+    private void foundation$worldEvent(net.minecraft.network.packet.s2c.play.WorldEventS2CPacket packet,CallbackInfo info) {
+        FieldTools.worldEvent(packet);
     }
 }
